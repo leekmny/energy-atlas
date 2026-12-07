@@ -109,34 +109,153 @@ export const MAX_ENERGY_VISUAL_SCALE = 1;
 export const ENERGY_SCALE_REFERENCE_KM = 20;
 export const MIN_ENERGY_MAP_RADIUS_KM = 0.001;
 export const MAX_ENERGY_MAP_RADIUS_KM = 9850;
+export const EARTH_MEAN_RADIUS_KM = 6371.0088;
+export const EARTH_HALF_CIRCUMFERENCE_KM = Math.PI * EARTH_MEAN_RADIUS_KM;
 const REFERENCE_MT_LOG10_J = Math.log10(4.184e15);
 const REFERENCE_KM_LOG10 = Math.log10(ENERGY_SCALE_REFERENCE_KM);
+const HUNDRED_MT_LOG10_J = Math.log10(4.184e17);
+const HUNDRED_TT_LOG10_J = Math.log10(4.184e23);
+
+const inlineUnitPattern = /^(.+?)\s*(t\s*tnt|kt|mt|gt|tt|j|t)$/i;
+const inlineUnitMap: Readonly<Record<string, EnergyUnit>> = {
+  t: 't TNT',
+  ttnt: 't TNT',
+  kt: 'kt',
+  mt: 'Mt',
+  gt: 'Gt',
+  tt: 'Tt',
+  j: 'J',
+};
+
+/**
+ * Detects inline unit suffixes such as "123gt", "32 mt", or "2.5e12j"
+ * when the prefix is a valid decimal or scientific number.
+ */
+export function parseInlineEnergyUnit(raw: string): { raw: string; unit: EnergyUnit } | null {
+  const trimmed = raw.trim();
+  const match = inlineUnitPattern.exec(trimmed);
+  if (!match) return null;
+  const numericPart = match[1]?.trim() ?? '';
+  const suffixKey = match[2]?.toLowerCase().replace(/\s+/g, '') ?? '';
+  const unit = inlineUnitMap[suffixKey];
+  if (!unit || !decimalSyntax.test(numericPart)) return null;
+  return { raw: numericPart, unit };
+}
+
+export type ScalingLaw = 'cube-root' | 'square-root';
 
 export type EnergyGeographicRadius = {
   radiusKm: number | null;
   log10Km: number;
   displayRadiusKm: number | null;
+  earthSurfaceFraction: number;
+  coversGlobe: boolean;
   clamped: 'min' | 'max' | null;
 };
 
 /**
- * Pure mathematical cube-root geographic scale: R(E) = 20 km * (E / 1 Mt)^(1/3).
+ * Pure mathematical geographic scale anchored at 1 Mt = 20 km:
+ * - cube-root (E^(1/3), volume scaling): R(E) = 20 km * (E / 1 Mt)^(1/3)
+ * - square-root (E^(1/2), surface-area scaling): R(E) = 20 km * (E / 1 Mt)^(1/2)
  * Used strictly as a proportional geographic indicator on Earth (not a weapon damage radius).
  */
-export function energyGeographicRadius(canonical: string | null): EnergyGeographicRadius | null {
+export function energyGeographicRadius(
+  canonical: string | null,
+  law: ScalingLaw = 'cube-root',
+): EnergyGeographicRadius | null {
   if (!canonical) return null;
-  const log10Km = REFERENCE_KM_LOG10 + (energyLog(canonical) - REFERENCE_MT_LOG10_J) / 3;
+  const exponentDivisor = law === 'square-root' ? 2 : 3;
+  const log10Km = REFERENCE_KM_LOG10 + (energyLog(canonical) - REFERENCE_MT_LOG10_J) / exponentDivisor;
   const rawKm = Math.abs(log10Km) <= 300 ? 10 ** log10Km : null;
   const radiusKm = rawKm !== null && Number.isFinite(rawKm) && rawKm > 0 ? rawKm : null;
 
+  const coversGlobe = log10Km >= Math.log10(EARTH_HALF_CIRCUMFERENCE_KM);
+  const earthSurfaceFraction = coversGlobe
+    ? 1
+    : radiusKm !== null
+      ? Math.min(1, Math.max(0, (1 - Math.cos(Math.min(radiusKm / EARTH_MEAN_RADIUS_KM, Math.PI))) / 2))
+      : 0;
+
   if (log10Km > Math.log10(MAX_ENERGY_MAP_RADIUS_KM)) {
-    return { radiusKm, log10Km, displayRadiusKm: MAX_ENERGY_MAP_RADIUS_KM, clamped: 'max' };
+    return { radiusKm, log10Km, displayRadiusKm: MAX_ENERGY_MAP_RADIUS_KM, earthSurfaceFraction, coversGlobe, clamped: 'max' };
   }
   if (log10Km < Math.log10(MIN_ENERGY_MAP_RADIUS_KM)) {
-    return { radiusKm, log10Km, displayRadiusKm: null, clamped: 'min' };
+    return { radiusKm, log10Km, displayRadiusKm: null, earthSurfaceFraction, coversGlobe: false, clamped: 'min' };
   }
   const displayRadiusKm = 10 ** log10Km;
-  return { radiusKm: displayRadiusKm, log10Km, displayRadiusKm, clamped: null };
+  return { radiusKm: displayRadiusKm, log10Km, displayRadiusKm, earthSurfaceFraction, coversGlobe, clamped: null };
+}
+
+export type EnergyRegime = {
+  id: 'local' | 'atmospheric-limit' | 'planetary';
+  label: string;
+  detail: string;
+};
+
+export function energyScaleRegime(canonical: string | null): EnergyRegime | null {
+  if (!canonical) return null;
+  const log = energyLog(canonical);
+  if (log <= HUNDRED_MT_LOG10_J) {
+    return {
+      id: 'local',
+      label: '국지·광역 규모 (100 Mt 이하)',
+      detail: '도시·광역 스케일 비교 구간입니다. E¹/³(부피)와 E¹/²(표면적) 확산 차이를 비교할 수 있습니다.',
+    };
+  }
+  if (log < HUNDRED_TT_LOG10_J) {
+    return {
+      id: 'atmospheric-limit',
+      label: '100 Mt 초과 · 대기권 단일 모델 밖',
+      detail: '대기권 두께와 지구 곡률 때문에 대기권 폭발 경험식이 성립하지 않아 수학적 비례·자연계 기준과 비교합니다.',
+    };
+  }
+  return {
+    id: 'planetary',
+    label: '행성·구면 규모 (100 Tt 이상)',
+    detail: '지구 반구 또는 전 표면에 걸치는 규모입니다. 구면 면적 비율과 지구본 전체에서 크기를 확인하세요.',
+  };
+}
+
+export type EnergyBenchmark = {
+  id: string;
+  name: string;
+  canonical: string;
+  display: string;
+};
+
+export const NATURAL_ENERGY_BENCHMARKS: ReadonlyArray<EnergyBenchmark> = [
+  { id: 'lightning', name: '번개 1회 방전', canonical: '1e+9', display: '약 1 GJ' },
+  { id: 'chelyabinsk', name: '2013 첼랴빈스크 유성', canonical: '2.092e+15', display: '약 500 kt' },
+  { id: 'tunguska', name: '1908 퉁구스카 유성', canonical: '5.0208e+16', display: '약 12 Mt' },
+  { id: 'krakatoa', name: '1883 크라카토아 화산 분화', canonical: '8.368e+17', display: '약 200 Mt' },
+  { id: 'hurricane-day', name: '대형 태풍 1일 방출 에너지', canonical: '5.2e+19', display: '약 12.4 Gt' },
+  { id: 'world-annual', name: '인류 연간 총 에너지 소비', canonical: '6.2e+20', display: '약 148 Gt' },
+  { id: 'earth-solar-day', name: '지구 1일 태양 복사 입사', canonical: '1.5e+22', display: '약 3.6 Tt' },
+  { id: 'chicxulub', name: '칙술루브 소행성 충돌', canonical: '4.184e+23', display: '약 100 Tt' },
+  { id: 'sun-second', name: '태양 1초 총 방출 에너지', canonical: '3.828e+26', display: '약 91,500 Tt' },
+];
+
+export type BenchmarkMatch = {
+  benchmark: EnergyBenchmark;
+  ratio: string | null;
+};
+
+export function nearestEnergyBenchmark(canonical: string | null): BenchmarkMatch | null {
+  if (!canonical) return null;
+  const targetLog = energyLog(canonical);
+  let closest = NATURAL_ENERGY_BENCHMARKS[0]!;
+  let minDistance = Infinity;
+  for (const candidate of NATURAL_ENERGY_BENCHMARKS) {
+    const distance = Math.abs(targetLog - energyLog(candidate.canonical));
+    if (distance < minDistance) {
+      minDistance = distance;
+      closest = candidate;
+    }
+  }
+  return {
+    benchmark: closest,
+    ratio: energyRatio(canonical, closest.canonical, 3),
+  };
 }
 
 /**

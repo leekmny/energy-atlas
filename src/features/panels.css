@@ -99,25 +99,42 @@
 .energy-panel .primary-reading output .scientific-unit { color: var(--accent); }
 .energy-panel .primary-reading strong { color: var(--soft); font-size: 0.87rem; }
 .energy-panel .energy-map-radius {
+  display: grid;
+  gap: 0.28rem;
+  margin-top: 0.42rem;
+  padding-top: 0.48rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.77rem;
+  color: var(--muted);
+}
+.energy-panel .energy-radius-row,
+.energy-panel .energy-benchmark-row {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.15rem 0.5rem;
-  margin-top: 0.42rem;
-  padding-top: 0.45rem;
-  border-top: 1px solid var(--line);
-  font-size: 0.78rem;
-  color: var(--muted);
+  justify-content: space-between;
+  gap: 0.1rem 0.45rem;
 }
-.energy-panel .energy-map-radius strong {
+.energy-panel .energy-radius-row strong {
   color: var(--accent);
   font-family: var(--number);
-  font-size: 0.86rem;
+  font-size: 0.84rem;
 }
-.energy-panel .energy-map-radius small {
-  width: 100%;
+.energy-panel .energy-radius-surface strong {
+  color: var(--cool);
+}
+.energy-panel .energy-benchmark-row b {
+  color: var(--soft);
+  font-weight: 600;
+}
+.energy-panel .energy-regime-note {
   font-size: 0.71rem;
+  line-height: 1.45;
   color: var(--muted);
+}
+.energy-panel .energy-regime-note[data-regime="atmospheric-limit"],
+.energy-panel .energy-regime-note[data-regime="planetary"] {
+  color: var(--warm);
 }
 .energy-panel .unit-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 0.85rem; margin-top: 0.63rem; }
 .energy-panel .unit-list > div { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 0.25rem; padding: 0.39rem 0; border-bottom: 1px solid var(--line); }

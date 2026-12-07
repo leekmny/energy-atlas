@@ -49,6 +49,7 @@ export function App() {
   const [state, setState] = useState(initial.state);
   const [theme, setTheme] = useState<AtlasTheme>(loadInitialTheme);
   const [basemap, setBasemap] = useState<MapBasemap>('detailed');
+  const [showSurfaceScaling, setShowSurfaceScaling] = useState(false);
   const [learnTab, setLearnTab] = useState<LearnTab>('units');
   const [sphereDistance, setSphereDistance] = useState('500');
   const [applyToken, setApplyToken] = useState(0);
@@ -87,6 +88,9 @@ export function App() {
   }, []);
   const toggleTheme = useCallback(() => {
     setTheme(current => current === 'dark' ? 'light' : 'dark');
+  }, []);
+  const toggleSurfaceScaling = useCallback(() => {
+    setShowSurfaceScaling(current => !current);
   }, []);
   const currentEnergy = parseEnergy(state.rawEnergyInput, state.originalEnergyUnit);
 
@@ -138,8 +142,9 @@ export function App() {
               <AtlasMap anchor={state.observationAnchor} distances={state.manualReferenceDistances}
                 energyPoints={state.energyPoints} selectedPointId={state.selectedPointId}
                 significantDigits={state.displayPreferences.significantDigits} showBorders={state.displayPreferences.showBorders}
-                view={state.mapView} theme={theme} basemap={basemap} applyToken={applyToken}
-                onAnchorChange={changeAnchor} onViewChange={changeView} onBasemapChange={setBasemap}
+                view={state.mapView} theme={theme} basemap={basemap} showSurfaceScaling={showSurfaceScaling}
+                applyToken={applyToken} onAnchorChange={changeAnchor} onViewChange={changeView}
+                onBasemapChange={setBasemap} onToggleSurfaceScaling={toggleSurfaceScaling}
                 onPlacePoint={placePoint} onSelectPoint={selectPoint} />
             </div>
             <PointControls state={state} onSelect={selectPoint}
@@ -149,7 +154,8 @@ export function App() {
               <p className="point-limit" role="status">지점 {MAX_ENERGY_POINTS}개를 모두 사용했습니다. 지점을 지우면 새로 추가할 수 있습니다.</p>}
           </section>
           <div className="instrument-panel" id="energy">
-            <EnergyPanel state={state} evaluation={currentEnergy} onChange={update} onApplyToMap={applyEnergyToMap} />
+            <EnergyPanel state={state} evaluation={currentEnergy} showSurfaceScaling={showSurfaceScaling}
+              onChange={update} onApplyToMap={applyEnergyToMap} />
             <DistancePanel state={state} onChange={update} onGeometry={openGeometry} onPlacePoint={placePoint} />
           </div>
           <ComparisonPanel state={state} onChange={update} />

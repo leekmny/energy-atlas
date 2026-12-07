@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  displayEnergy, energyGeographicRadius, energyLog, energyRatio, energyVisualScale,
-  MAX_ENERGY_MAP_RADIUS_KM, MAX_ENERGY_VISUAL_SCALE, MIN_ENERGY_VISUAL_SCALE, parseEnergy, type EnergyUnit,
+  displayEnergy, energyGeographicRadius, energyLog, energyRatio, energyScaleRegime, energyVisualScale,
+  MAX_ENERGY_MAP_RADIUS_KM, MAX_ENERGY_VISUAL_SCALE, MIN_ENERGY_VISUAL_SCALE, nearestEnergyBenchmark,
+  parseEnergy, parseInlineEnergyUnit, type EnergyUnit,
 } from '../../src/domain/energy';
 
 describe('TNT 에너지 환산', () => {
@@ -109,5 +110,43 @@ describe('에너지 표시와 비교', () => {
     const tiny = energyGeographicRadius('1e-400')!;
     expect(tiny.clamped).toBe('min');
     expect(tiny.displayRadiusKm).toBeNull();
+  });
+
+  it('123gt, 32mt 같은 단위 결합 입력을 분리하고 일반 숫자나 오류 문자열은 건드리지 않는다', () => {
+    expect(parseInlineEnergyUnit('123gt')).toEqual({ raw: '123', unit: 'Gt' });
+    expect(parseInlineEnergyUnit('32 mt')).toEqual({ raw: '32', unit: 'Mt' });
+    expect(parseInlineEnergyUnit('500KT')).toEqual({ raw: '500', unit: 'kt' });
+    expect(parseInlineEnergyUnit('10 t tnt')).toEqual({ raw: '10', unit: 't TNT' });
+    expect(parseInlineEnergyUnit('2.5e12j')).toEqual({ raw: '2.5e12', unit: 'J' });
+    expect(parseInlineEnergyUnit('1e309')).toBeNull();
+    expect(parseInlineEnergyUnit('Infinity')).toBeNull();
+    expect(parseInlineEnergyUnit('NaN')).toBeNull();
+    expect(parseInlineEnergyUnit('123g')).toBeNull();
+  });
+
+  it('E¹/² 표면적 비례, 규모 구간 분류와 근접 자연 기준 매칭을 계산한다', () => {
+    const thirtyTwoMt = parseEnergy('32', 'Mt');
+    const oneTwentyThreeGt = parseEnergy('123', 'Gt');
+    const twoThousandTt = parseEnergy('2000', 'Tt');
+    if (thirtyTwoMt.status !== 'available' || oneTwentyThreeGt.status !== 'available' || twoThousandTt.status !== 'available') {
+      throw new Error('unexpected parse failure');
+    }
+
+    const cube123 = energyGeographicRadius(oneTwentyThreeGt.canonical, 'cube-root')!;
+    const sq123 = energyGeographicRadius(oneTwentyThreeGt.canonical, 'square-root')!;
+    expect(cube123.displayRadiusKm).toBeCloseTo(20 * Math.cbrt(123_000), 3);
+    expect(sq123.displayRadiusKm).toBeCloseTo(20 * Math.sqrt(123_000), 2);
+    expect(sq123.displayRadiusKm!).toBeGreaterThan(cube123.displayRadiusKm! * 6);
+
+    const globe2000Tt = energyGeographicRadius(twoThousandTt.canonical, 'cube-root')!;
+    expect(globe2000Tt.coversGlobe).toBe(true);
+    expect(globe2000Tt.earthSurfaceFraction).toBe(1);
+
+    expect(energyScaleRegime(thirtyTwoMt.canonical)?.id).toBe('local');
+    expect(energyScaleRegime(oneTwentyThreeGt.canonical)?.id).toBe('atmospheric-limit');
+    expect(energyScaleRegime(twoThousandTt.canonical)?.id).toBe('planetary');
+
+    expect(nearestEnergyBenchmark(thirtyTwoMt.canonical)?.benchmark.id).toBe('tunguska');
+    expect(nearestEnergyBenchmark(oneTwentyThreeGt.canonical)?.benchmark.id).toBe('world-annual');
   });
 });

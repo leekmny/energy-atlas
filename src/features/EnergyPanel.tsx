@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { ChevronDown, MapPin, SlidersHorizontal } from 'lucide-react';
 import {
-  displayEnergy, energyGeographicRadius, MAX_DECIMAL_EXPONENT, MAX_DISPLAY_DIGITS, MIN_DISPLAY_DIGITS,
-  parseEnergy, UNITS, type EnergyUnit,
+  displayEnergy, energyGeographicRadius, energyScaleRegime, MAX_DECIMAL_EXPONENT, MAX_DISPLAY_DIGITS,
+  MIN_DISPLAY_DIGITS, nearestEnergyBenchmark, parseEnergy, parseInlineEnergyUnit, UNITS, type EnergyUnit,
 } from '../domain/energy';
 import type { AtlasState } from '../domain/state';
 
@@ -25,15 +25,17 @@ const ENERGY_PRESETS: ReadonlyArray<{ label: string; raw: string; unit: EnergyUn
   { label: '100 Tt', raw: '100', unit: 'Tt', title: '100 Tt (4.184 × 10²³ J · 상대 범위 9,283 km)' },
 ];
 const formatRadius = new Intl.NumberFormat('ko-KR', { maximumSignificantDigits: 4 });
+const formatPercent = new Intl.NumberFormat('ko-KR', { maximumSignificantDigits: 3 });
 
 interface Props {
   state: AtlasState;
   evaluation: ReturnType<typeof parseEnergy>;
+  showSurfaceScaling?: boolean;
   onChange: (changes: Partial<AtlasState>) => void;
   onApplyToMap: () => void;
 }
 
-export function EnergyPanel({ state, evaluation, onChange, onApplyToMap }: Props) {
+export function EnergyPanel({ state, evaluation, showSurfaceScaling = false, onChange, onApplyToMap }: Props) {
   const [exploring, setExploring] = useState(false);
   const [appliedNotice, setAppliedNotice] = useState<{ canonical: string; unit: EnergyUnit; text: string } | null>(null);
   const { selectedEnergyUnit: unit, rawEnergyInput, originalEnergyUnit, displayPreferences } = state;
@@ -49,7 +51,10 @@ export function EnergyPanel({ state, evaluation, onChange, onApplyToMap }: Props
   const min = outsideGuide ? Math.max(-MAX_DECIMAL_EXPONENT, log - 12) : 0;
   const max = outsideGuide ? Math.min(MAX_DECIMAL_EXPONENT, log + 12) : 24;
   const displayJoules = canonical ? displayEnergy(canonical, 'J', digits) : null;
-  const geographicRadius = energyGeographicRadius(canonical);
+  const geographicRadius = energyGeographicRadius(canonical, 'cube-root');
+  const surfaceRadius = showSurfaceScaling ? energyGeographicRadius(canonical, 'square-root') : null;
+  const regime = energyScaleRegime(canonical);
+  const benchmark = nearestEnergyBenchmark(canonical);
   const visibleNotice = appliedNotice && appliedNotice.canonical === canonical && appliedNotice.unit === unit
     ? appliedNotice.text
     : '';
@@ -63,6 +68,15 @@ export function EnergyPanel({ state, evaluation, onChange, onApplyToMap }: Props
       selectedEnergyUnit: selected,
       canonicalEnergyJString: next.status === 'available' ? next.canonical : null,
     });
+  }
+
+  function handleEnergyInput(rawValue: string) {
+    const inline = parseInlineEnergyUnit(rawValue);
+    if (inline) {
+      updateRaw(inline.raw, inline.unit, inline.unit);
+      return;
+    }
+    updateRaw(rawValue, unit);
   }
 
   function applyCurrentEnergy(event: FormEvent<HTMLFormElement>) {
@@ -91,7 +105,7 @@ export function EnergyPanel({ state, evaluation, onChange, onApplyToMap }: Props
             <input id="energy-input" type="text" autoComplete="off" spellCheck={false}
               aria-describedby={canonical ? 'energy-help' : 'energy-help energy-error'}
               aria-invalid={!canonical} value={inputValue}
-              onChange={(event) => updateRaw(event.target.value, unit)} />
+              onChange={(event) => handleEnergyInput(event.target.value)} />
           </div>
           <div className="field">
             <label htmlFor="energy-unit">에너지 단위</label>
@@ -127,7 +141,7 @@ export function EnergyPanel({ state, evaluation, onChange, onApplyToMap }: Props
           <button type="submit" className="accent-button atlas-inline-button energy-apply-button" disabled={!canonical}>
             <MapPin aria-hidden="true" />지도에 적용
           </button>
-          <p id="energy-help" className="helper energy-input-help">소수와 과학적 표기 <code>0.25</code>, <code>2.5e12</code> · 단위 변경 시 지도에 바로 반영</p>
+          <p id="energy-help" className="helper energy-input-help">예: <code>0.25</code>, <code>2.5e12</code>, <code>32mt</code>, <code>123gt</code> (단위 붙여 입력 가능)</p>
         </div>
       </form>
       {visibleNotice && <p className="helper energy-apply-status" role="status">{visibleNotice}</p>}
@@ -153,13 +167,35 @@ export function EnergyPanel({ state, evaluation, onChange, onApplyToMap }: Props
           {unit !== 'J' && <strong><Scientific value={displayEnergy(canonical, unit, digits)} unit={unit} /></strong>}
           {geographicRadius && (
             <div className="energy-map-radius">
-              <span>지도 상대 범위 (E¹/³)</span>
-              <strong>
-                {geographicRadius.displayRadiusKm !== null
-                  ? `${formatRadius.format(geographicRadius.displayRadiusKm)} km${geographicRadius.clamped === 'max' ? ' (반구 상한)' : ''}`
-                  : '1 m 미만'}
-              </strong>
-              <small>1 Mt = 20 km 기준 수학적 비례 · 피해 반경 아님</small>
+              <div className="energy-radius-row">
+                <span>지도 상대 범위 (E¹/³)</span>
+                <strong>
+                  {geographicRadius.displayRadiusKm !== null
+                    ? `${formatRadius.format(geographicRadius.displayRadiusKm)} km${geographicRadius.coversGlobe ? ' · 전 표면 100%' : geographicRadius.earthSurfaceFraction >= 0.001 ? ` · 지구 ${formatPercent.format(geographicRadius.earthSurfaceFraction * 100)}%` : ''}`
+                    : '1 m 미만'}
+                </strong>
+              </div>
+              {surfaceRadius && (
+                <div className="energy-radius-row energy-radius-surface">
+                  <span>표면적 비례 (E¹/²)</span>
+                  <strong>
+                    {surfaceRadius.displayRadiusKm !== null
+                      ? `${formatRadius.format(surfaceRadius.displayRadiusKm)} km${surfaceRadius.coversGlobe ? ' (전 표면 도달)' : ''}`
+                      : '1 m 미만'}
+                  </strong>
+                </div>
+              )}
+              {benchmark && (
+                <div className="energy-benchmark-row">
+                  <span>근접 자연 기준</span>
+                  <b>{benchmark.benchmark.name} ({benchmark.benchmark.display}){benchmark.ratio ? `의 ${benchmark.ratio}배` : ''}</b>
+                </div>
+              )}
+              {regime && (
+                <small className="energy-regime-note" data-regime={regime.id}>
+                  {regime.label} · {regime.detail}
+                </small>
+              )}
             </div>
           )}
         </div>

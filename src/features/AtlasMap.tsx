@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FeatureCollection, MultiLineString } from 'geojson';
-import { Compass, Globe2, Layers, LocateFixed, Map as MapIcon, MapPin, Minus, Plus, Satellite, Scan, TriangleAlert } from 'lucide-react';
+import { Compass, Globe2, Layers, LocateFixed, Map as MapIcon, MapPin, Minus, Plus, Radar, Satellite, Scan, TriangleAlert } from 'lucide-react';
 import { Map as MapLibre, ScaleControl, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import { energyGeographicRadius } from '../domain/energy';
+import { energyGeographicRadius, energyScaleRegime, nearestEnergyBenchmark } from '../domain/energy';
 import { circleCameraBounds, distanceCircle, MERCATOR_MAX_LATITUDE, type Anchor, type MapView } from '../domain/geometry';
 import type { EnergyPoint } from '../domain/state';
 import {
   BORDERS_LAYER, BORDERS_SOURCE, coordinateLabel, COUNTRY_LABEL_SOURCE, createMapStyle, DISPUTED_BORDERS_LAYER,
-  DISTANCE_SOURCE, ENERGY_RANGE_SOURCE, getRasterProvider, GRID_SOURCE, LAND_SOURCE, RASTER_LAYER, RASTER_SOURCE,
-  resolveBasemapProvider, type AtlasTheme, type MapBasemap,
+  DISTANCE_SOURCE, ENERGY_RANGE_SOURCE, getRasterProvider, GLOBAL_COVERAGE_LAYER, GRID_SOURCE, LAND_SOURCE,
+  RASTER_LAYER, RASTER_SOURCE, resolveBasemapProvider, SURFACE_RANGE_SOURCE, type AtlasTheme, type MapBasemap,
 } from './mapProvider';
 import { acknowledgeObservationMarker, createObservationMarker, updateObservationMarker } from './observationMarker';
 import './map.css';
@@ -27,18 +27,21 @@ type AtlasMapProps = {
   theme?: AtlasTheme;
   basemap?: MapBasemap;
   showBorders?: boolean;
+  showSurfaceScaling?: boolean;
   applyToken?: number;
   onAnchorChange: (anchor: Anchor) => void;
   onPlacePoint: (anchor: Anchor) => void;
   onSelectPoint: (id: string) => void;
   onViewChange: (view: MapView) => void;
   onBasemapChange?: (basemap: MapBasemap) => void;
+  onToggleSurfaceScaling?: () => void;
 };
 
 const INITIAL_ZOOM = 3.55;
 const customRasterProvider = getRasterProvider();
 const formatKm = new Intl.NumberFormat('ko-KR', { maximumSignificantDigits: 6 });
 const formatEnergyKm = new Intl.NumberFormat('ko-KR', { maximumSignificantDigits: 4 });
+const formatPercent = new Intl.NumberFormat('ko-KR', { maximumSignificantDigits: 3 });
 const ENERGY_TIERS = [
   { factor: 1, tier: 'outer' as const },
   { factor: 0.62, tier: 'mid' as const },
@@ -56,8 +59,8 @@ function sameAnchor(a: Anchor, b: Anchor) {
 
 export function AtlasMap({
   anchor, distances, energyPoints, selectedPointId, significantDigits, view,
-  theme = 'dark', basemap = 'detailed', showBorders = true, applyToken = 0,
-  onAnchorChange, onPlacePoint, onSelectPoint, onViewChange, onBasemapChange,
+  theme = 'dark', basemap = 'detailed', showBorders = true, showSurfaceScaling = false, applyToken = 0,
+  onAnchorChange, onPlacePoint, onSelectPoint, onViewChange, onBasemapChange, onToggleSurfaceScaling,
 }: AtlasMapProps) {
   const { latitude, longitude } = anchor;
   const hasSelectedPoint = selectedPointId !== null;
@@ -111,59 +114,108 @@ export function AtlasMap({
       type: 'FeatureCollection',
       features: [],
     };
+    const surfaceCollection: FeatureCollection<MultiLineString, { color: string; selected: boolean }> = {
+      type: 'FeatureCollection',
+      features: [],
+    };
     const selectedGeometries: MultiLineString[] = [];
     let selectedRadiusKm: number | null = null;
     let selectedClamped: 'min' | 'max' | null = null;
+    let selectedEarthFraction = 0;
+    let selectedCoversGlobe = false;
+    let selectedSurfaceRadiusKm: number | null = null;
+    let selectedSurfaceCoversGlobe = false;
+    let selectedCanonical: string | null = null;
 
     const palette = theme === 'light'
       ? {
-        selected: { outer: '#0f766e', mid: '#0ea5a0', core: '#f59e0b' },
-        other: { outer: '#d95f18', mid: '#ea7c35', core: '#f59e0b' },
+        selected: { outer: '#0f766e', mid: '#0ea5a0', core: '#f59e0b', surface: '#6d28d9' },
+        other: { outer: '#d95f18', mid: '#ea7c35', core: '#f59e0b', surface: '#8b5cf6' },
       }
       : {
-        selected: { outer: '#38e8c6', mid: '#7cf5de', core: '#ffd166' },
-        other: { outer: '#ff9c57', mid: '#ffb87d', core: '#ffe08a' },
+        selected: { outer: '#38e8c6', mid: '#7cf5de', core: '#ffd166', surface: '#a78bfa' },
+        other: { outer: '#ff9c57', mid: '#ffb87d', core: '#ffe08a', surface: '#c4b5fd' },
       };
 
     for (const point of energyPoints) {
       const isSelected = point.id === selectedPointId;
-      const geo = energyGeographicRadius(point.canonicalEnergyJString);
+      const geo = energyGeographicRadius(point.canonicalEnergyJString, 'cube-root');
+      const surfaceGeo = showSurfaceScaling ? energyGeographicRadius(point.canonicalEnergyJString, 'square-root') : null;
       if (isSelected) {
+        selectedCanonical = point.canonicalEnergyJString;
         selectedRadiusKm = geo?.displayRadiusKm ?? null;
         selectedClamped = geo?.clamped ?? null;
+        selectedEarthFraction = geo?.earthSurfaceFraction ?? 0;
+        selectedCoversGlobe = geo?.coversGlobe ?? false;
+        selectedSurfaceRadiusKm = surfaceGeo?.displayRadiusKm ?? null;
+        selectedSurfaceCoversGlobe = surfaceGeo?.coversGlobe ?? false;
       }
-      if (!geo || geo.displayRadiusKm === null) continue;
       const colors = isSelected ? palette.selected : palette.other;
-      for (const { factor, tier } of ENERGY_TIERS) {
-        const ringKm = geo.displayRadiusKm * factor;
-        const circle = distanceCircle(point.anchor, String(ringKm), view);
-        if (circle.status !== 'available') continue;
-        collection.features.push({
-          type: 'Feature',
-          id: `energy-${point.id}-${tier}`,
-          properties: { color: colors[tier], selected: isSelected, tier },
-          geometry: circle.boundary,
-        });
-        if (isSelected && tier === 'outer') selectedGeometries.push(circle.boundary);
+      if (geo && geo.displayRadiusKm !== null) {
+        for (const { factor, tier } of ENERGY_TIERS) {
+          const ringKm = geo.displayRadiusKm * factor;
+          const circle = distanceCircle(point.anchor, String(ringKm), view);
+          if (circle.status !== 'available') continue;
+          collection.features.push({
+            type: 'Feature',
+            id: `energy-${point.id}-${tier}`,
+            properties: { color: colors[tier], selected: isSelected, tier },
+            geometry: circle.boundary,
+          });
+          if (isSelected && tier === 'outer') selectedGeometries.push(circle.boundary);
+        }
+      }
+      if (surfaceGeo && surfaceGeo.displayRadiusKm !== null) {
+        const circle = distanceCircle(point.anchor, String(surfaceGeo.displayRadiusKm), view);
+        if (circle.status === 'available') {
+          surfaceCollection.features.push({
+            type: 'Feature',
+            id: `surface-${point.id}`,
+            properties: { color: colors.surface, selected: isSelected },
+            geometry: circle.boundary,
+          });
+        }
       }
     }
 
-    return { collection, selectedGeometries, selectedRadiusKm, selectedClamped };
-  }, [energyPoints, selectedPointId, theme, view]);
+    return {
+      collection,
+      surfaceCollection,
+      selectedGeometries,
+      selectedRadiusKm,
+      selectedClamped,
+      selectedEarthFraction,
+      selectedCoversGlobe,
+      selectedSurfaceRadiusKm,
+      selectedSurfaceCoversGlobe,
+      selectedRegime: energyScaleRegime(selectedCanonical),
+      selectedBenchmark: nearestEnergyBenchmark(selectedCanonical),
+    };
+  }, [energyPoints, selectedPointId, showSurfaceScaling, theme, view]);
 
   const latest = useRef({
     anchor, view, theme, activeRaster, showBorders, selectedPointId,
-    circleCollection: circleData.collection, energyCollection: energyRangeData.collection,
+    circleCollection: circleData.collection,
+    energyCollection: energyRangeData.collection,
+    surfaceCollection: energyRangeData.surfaceCollection,
+    coversGlobe: energyRangeData.selectedCoversGlobe,
     onAnchorChange, onPlacePoint, onSelectPoint,
   });
 
   useEffect(() => {
     latest.current = {
       anchor, view, theme, activeRaster, showBorders, selectedPointId,
-      circleCollection: circleData.collection, energyCollection: energyRangeData.collection,
+      circleCollection: circleData.collection,
+      energyCollection: energyRangeData.collection,
+      surfaceCollection: energyRangeData.surfaceCollection,
+      coversGlobe: energyRangeData.selectedCoversGlobe,
       onAnchorChange, onPlacePoint, onSelectPoint,
     };
-  }, [anchor, view, theme, activeRaster, showBorders, selectedPointId, circleData.collection, energyRangeData.collection, onAnchorChange, onPlacePoint, onSelectPoint]);
+  }, [
+    anchor, view, theme, activeRaster, showBorders, selectedPointId,
+    circleData.collection, energyRangeData.collection, energyRangeData.surfaceCollection,
+    energyRangeData.selectedCoversGlobe, onAnchorChange, onPlacePoint, onSelectPoint,
+  ]);
 
   useEffect(() => {
     if (!host.current) return;
@@ -248,6 +300,8 @@ export function AtlasMap({
       setBoundaryVisibility(instance, latest.current.showBorders);
       instance.getSource<GeoJSONSource>(DISTANCE_SOURCE)?.setData(latest.current.circleCollection);
       instance.getSource<GeoJSONSource>(ENERGY_RANGE_SOURCE)?.setData(latest.current.energyCollection);
+      instance.getSource<GeoJSONSource>(SURFACE_RANGE_SOURCE)?.setData(latest.current.surfaceCollection);
+      setGlobalCoverageOverlay(instance, latest.current.coversGlobe);
     });
     instance.on('webglcontextlost', () => { webglReady = false; updateMapState(); });
     instance.on('webglcontextrestored', () => { webglReady = true; updateMapState(); });
@@ -364,7 +418,11 @@ export function AtlasMap({
   }, [circleData, mapState]);
 
   useEffect(() => {
-    if (mapState === 'ready') map.current?.getSource<GeoJSONSource>(ENERGY_RANGE_SOURCE)?.setData(energyRangeData.collection);
+    const instance = map.current;
+    if (mapState !== 'ready' || !instance) return;
+    instance.getSource<GeoJSONSource>(ENERGY_RANGE_SOURCE)?.setData(energyRangeData.collection);
+    instance.getSource<GeoJSONSource>(SURFACE_RANGE_SOURCE)?.setData(energyRangeData.surfaceCollection);
+    setGlobalCoverageOverlay(instance, energyRangeData.selectedCoversGlobe);
   }, [energyRangeData, mapState]);
 
   function fitCircles() {
@@ -408,6 +466,8 @@ export function AtlasMap({
       data-persistent-rings={circleData.collection.features.length}
       data-energy-rings={energyRangeData.collection.features.length}
       data-energy-radius-km={energyRangeData.selectedRadiusKm ? energyRangeData.selectedRadiusKm.toFixed(4) : '0'}
+      data-surface-radius-km={energyRangeData.selectedSurfaceRadiusKm ? energyRangeData.selectedSurfaceRadiusKm.toFixed(4) : '0'}
+      data-globe-coverage={String(energyRangeData.selectedCoversGlobe)}
       data-ring-segments={circleData.collection.features.reduce((total, feature) => total + feature.geometry.coordinates.length, 0)}
     >
       <div className="atlas-map__frame">
@@ -422,6 +482,18 @@ export function AtlasMap({
               <button type="button" aria-pressed={basemap === 'detailed'} onClick={() => onBasemapChange('detailed')}><Layers aria-hidden="true" />상세</button>
               <button type="button" aria-pressed={basemap === 'satellite'} onClick={() => onBasemapChange('satellite')}><Satellite aria-hidden="true" />위성</button>
               <button type="button" aria-pressed={basemap === 'minimal'} onClick={() => onBasemapChange('minimal')}><Compass aria-hidden="true" />벡터</button>
+            </div>
+          )}
+          {onToggleSurfaceScaling && (
+            <div className="atlas-map__law-toggle" role="group" aria-label="물리 확산 법칙 비교">
+              <button
+                type="button"
+                aria-pressed={showSurfaceScaling}
+                onClick={onToggleSurfaceScaling}
+                title="부피 비례(E¹/³)와 표면적 비례(E¹/²) 반경 차이를 함께 표시"
+              >
+                <Radar aria-hidden="true" />E¹/² 비교
+              </button>
             </div>
           )}
         </div>
@@ -441,17 +513,42 @@ export function AtlasMap({
             {(circleData.legend.length > 0 || energyPoints.length > 0) && <div className="atlas-map__legend" role="group" aria-label="지도 표시 범례">
               {energyPoints.length > 0 && (
                 <div className="atlas-map__energy-legend">
+                  {energyRangeData.selectedRegime && (
+                    <span className="atlas-map__regime-badge" data-regime={energyRangeData.selectedRegime.id}>
+                      {energyRangeData.selectedRegime.label}
+                    </span>
+                  )}
                   <span className="atlas-map__energy-note">
                     <i aria-hidden="true" />
-                    에너지 상대 범위 (E¹/³)
+                    E¹/³ 상대 범위
                     {energyRangeData.selectedRadiusKm !== null && (
                       <b>
                         {formatEnergyKm.format(energyRangeData.selectedRadiusKm)} km
-                        {energyRangeData.selectedClamped === 'max' ? ' (반구 상한)' : ''}
+                        {energyRangeData.selectedCoversGlobe
+                          ? ' · 지구 전 표면 100%'
+                          : energyRangeData.selectedEarthFraction >= 0.001
+                            ? ` · 지구 ${formatPercent.format(energyRangeData.selectedEarthFraction * 100)}%`
+                            : ''}
                       </b>
                     )}
                     {energyRangeData.selectedClamped === 'min' && <b>1 m 미만</b>}
                   </span>
+                  {showSurfaceScaling && energyRangeData.selectedSurfaceRadiusKm !== null && (
+                    <span className="atlas-map__surface-note">
+                      <i aria-hidden="true" />
+                      E¹/² 표면적 비례
+                      <b>
+                        {formatEnergyKm.format(energyRangeData.selectedSurfaceRadiusKm)} km
+                        {energyRangeData.selectedSurfaceCoversGlobe ? ' (전 표면 도달)' : ''}
+                      </b>
+                    </span>
+                  )}
+                  {energyRangeData.selectedBenchmark && (
+                    <span className="atlas-map__benchmark-note">
+                      근접 기준: {energyRangeData.selectedBenchmark.benchmark.name}
+                      {energyRangeData.selectedBenchmark.ratio && ` × ${energyRangeData.selectedBenchmark.ratio}배`}
+                    </span>
+                  )}
                 </div>
               )}
               {!!circleData.legend.length && <div className="atlas-map__distance-legend">
@@ -481,5 +578,11 @@ export function AtlasMap({
 function setBoundaryVisibility(instance: MapLibre, showBorders: boolean) {
   for (const layer of [BORDERS_LAYER, DISPUTED_BORDERS_LAYER]) {
     if (instance.getLayer(layer)) instance.setLayoutProperty(layer, 'visibility', showBorders ? 'visible' : 'none');
+  }
+}
+
+function setGlobalCoverageOverlay(instance: MapLibre, coversGlobe: boolean) {
+  if (instance.getLayer(GLOBAL_COVERAGE_LAYER)) {
+    instance.setPaintProperty(GLOBAL_COVERAGE_LAYER, 'background-opacity', coversGlobe ? 0.14 : 0);
   }
 }

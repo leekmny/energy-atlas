@@ -12,6 +12,8 @@ export const RASTER_SOURCE = 'external-tiles';
 export const RASTER_LAYER = 'external-basemap';
 export const DISTANCE_SOURCE = 'manual-distance-circles';
 export const ENERGY_RANGE_SOURCE = 'energy-scale-circles';
+export const SURFACE_RANGE_SOURCE = 'surface-scale-circles';
+export const GLOBAL_COVERAGE_LAYER = 'planetary-coverage-overlay';
 
 export type AtlasTheme = 'dark' | 'light';
 export type MapBasemap = 'detailed' | 'satellite' | 'minimal';
@@ -190,6 +192,7 @@ export function createMapStyle(
       [GRID_SOURCE]: { type: 'geojson', data: grid },
       [DISTANCE_SOURCE]: { type: 'geojson', data: empty, tolerance: 0, maxzoom: 16 },
       [ENERGY_RANGE_SOURCE]: { type: 'geojson', data: empty, tolerance: 0, maxzoom: 16 },
+      [SURFACE_RANGE_SOURCE]: { type: 'geojson', data: empty, tolerance: 0, maxzoom: 16 },
     },
     sky: {
       'sky-color': colors.space,
@@ -230,6 +233,14 @@ export function createMapStyle(
           'text-padding': 4,
         },
         paint: { 'text-color': labelColor, 'text-halo-color': labelHalo, 'text-halo-width': 1.6 },
+      },
+      {
+        id: GLOBAL_COVERAGE_LAYER,
+        type: 'background',
+        paint: {
+          'background-color': colors.circleFallback,
+          'background-opacity': 0,
+        },
       },
       {
         id: 'distance-halo', type: 'line', source: DISTANCE_SOURCE,
@@ -278,6 +289,26 @@ export function createMapStyle(
           'line-color': ['coalesce', ['get', 'color'], colors.circleFallback],
           'line-opacity': ['case', ['==', ['get', 'selected'], false], 0.84, 0.98],
           'line-width': ['case', ['==', ['get', 'tier'], 'outer'], 2.4, 1.5],
+        },
+      },
+      {
+        id: 'surface-range-glow', type: 'line', source: SURFACE_RANGE_SOURCE,
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': ['coalesce', ['get', 'color'], '#a78bfa'],
+          'line-opacity': ['case', ['==', ['get', 'selected'], false], 0.18, 0.3],
+          'line-width': 10,
+          'line-blur': 5,
+        },
+      },
+      {
+        id: 'surface-range-outline', type: 'line', source: SURFACE_RANGE_SOURCE,
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': ['coalesce', ['get', 'color'], '#a78bfa'],
+          'line-opacity': ['case', ['==', ['get', 'selected'], false], 0.65, 0.94],
+          'line-width': ['case', ['==', ['get', 'selected'], false], 1.5, 2.2],
+          'line-dasharray': [8, 5],
         },
       },
     ],

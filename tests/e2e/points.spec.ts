@@ -175,3 +175,40 @@ test('여러 지점의 범위 표시 유지, 프리셋, 화이트 테마와 배�
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   expect(errors).toEqual([]);
 });
+
+test('32mt·123gt 자유 입력 파싱, E¹/² 확산 비교, 자연 기준과 행성 규모 표시가 동작', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/');
+  const map = page.locator('.atlas-map');
+  await expect(map).toHaveAttribute('data-map-state', 'ready');
+
+  const input = page.getByLabel('에너지 값', { exact: true });
+  const unit = page.getByLabel('에너지 단위', { exact: true });
+  const selectedLabel = map.locator('.atlas-map__marker[data-selected="true"] .atlas-map__point-label');
+
+  await input.fill('32mt');
+  await expect(input).toHaveValue('32');
+  await expect(unit).toHaveValue('Mt');
+  await expect(selectedLabel).toHaveText('32 Mt');
+  const r32Mt = Number(await map.getAttribute('data-energy-radius-km'));
+  expect(r32Mt).toBeCloseTo(20 * Math.cbrt(32), 0);
+
+  await input.fill('123gt');
+  await expect(input).toHaveValue('123');
+  await expect(unit).toHaveValue('Gt');
+  await expect(selectedLabel).toHaveText('123 Gt');
+  const r123Gt = Number(await map.getAttribute('data-energy-radius-km'));
+  expect(r123Gt).toBeCloseTo(20 * Math.cbrt(123_000), 0);
+  await expect(page.locator('.energy-panel')).toContainText('인류 연간 총 에너지 소비');
+  await expect(map.locator('.atlas-map__legend')).toContainText('100 Mt 초과');
+
+  await page.getByRole('button', { name: 'E¹/² 비교' }).click();
+  const r123Surface = Number(await map.getAttribute('data-surface-radius-km'));
+  expect(r123Surface).toBeGreaterThan(r123Gt * 6);
+
+  await input.fill('2000tt');
+  await expect(unit).toHaveValue('Tt');
+  await expect(map).toHaveAttribute('data-globe-coverage', 'true');
+  expect(errors).toEqual([]);
+});

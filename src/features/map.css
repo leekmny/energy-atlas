@@ -9,6 +9,7 @@
   --atlas-map-secondary: #a2b8cc;
   --atlas-map-accent: #38e8c6;
   --atlas-map-other: #ff9c57;
+  --atlas-map-surface-law: #a78bfa;
   --atlas-map-selected: #103235;
   --atlas-map-pressed: #184b4d;
   --atlas-map-disabled: #0f1824;
@@ -29,6 +30,7 @@
   --atlas-map-secondary: #475569;
   --atlas-map-accent: #0f766e;
   --atlas-map-other: #d95f18;
+  --atlas-map-surface-law: #6d28d9;
   --atlas-map-selected: #d9f3ef;
   --atlas-map-pressed: #bcebe4;
   --atlas-map-disabled: #eef3f8;
@@ -77,7 +79,8 @@
 }
 
 .atlas-map__projection,
-.atlas-map__basemap {
+.atlas-map__basemap,
+.atlas-map__law-toggle {
   display: flex;
   padding: 3px;
   background-color: var(--atlas-map-overlay);
@@ -111,6 +114,7 @@
 
 .atlas-map__projection button,
 .atlas-map__basemap button,
+.atlas-map__law-toggle button,
 .atlas-map__tools button {
   min-width: 34px;
   min-height: 34px;
@@ -130,10 +134,11 @@
   cursor: pointer;
 }
 
-.atlas-map__projection svg, .atlas-map__basemap svg, .atlas-map__tools svg { width: 15px; height: 15px; stroke-width: 1.75; }
+.atlas-map__projection svg, .atlas-map__basemap svg, .atlas-map__law-toggle svg, .atlas-map__tools svg { width: 15px; height: 15px; stroke-width: 1.75; }
 .atlas-map__tools button:nth-child(3) { border-top-color: var(--atlas-map-border); }
 .atlas-map__projection button:hover:not(:disabled),
 .atlas-map__basemap button:hover:not(:disabled),
+.atlas-map__law-toggle button:hover:not(:disabled),
 .atlas-map__tools button:hover:not(:disabled) { background-color: var(--atlas-map-hover); }
 .atlas-map__projection button[aria-pressed='true'],
 .atlas-map__basemap button[aria-pressed='true'] {
@@ -142,8 +147,15 @@
   border-color: var(--atlas-map-accent);
   font-weight: 680;
 }
+.atlas-map__law-toggle button[aria-pressed='true'] {
+  background-color: color-mix(in srgb, var(--atlas-map-surface-law) 20%, transparent);
+  color: var(--atlas-map-surface-law);
+  border-color: var(--atlas-map-surface-law);
+  font-weight: 680;
+}
 .atlas-map__projection button:active:not(:disabled),
 .atlas-map__basemap button:active:not(:disabled),
+.atlas-map__law-toggle button:active:not(:disabled),
 .atlas-map__tools button:active:not(:disabled) { background-color: var(--atlas-map-pressed); color: var(--atlas-map-ink); }
 .atlas-map button:focus-visible, .atlas-map a:focus-visible { outline: 2px solid var(--atlas-map-accent); outline-offset: 1px; }
 .atlas-map button:disabled { background-color: var(--atlas-map-disabled); color: var(--atlas-map-disabled-ink); cursor: default; }
@@ -311,11 +323,48 @@
   left: 12px;
   bottom: 12px;
   z-index: 2;
-  max-width: min(295px, calc(100% - 144px));
+  max-width: min(335px, calc(100% - 140px));
   padding: 8px 12px;
   color: var(--atlas-map-ink);
   font-size: 0.73rem;
   pointer-events: none;
+}
+
+.atlas-map__energy-legend { display: grid; gap: 4px; }
+.atlas-map__regime-badge {
+  display: inline-flex;
+  width: fit-content;
+  padding: 1px 6px;
+  border: 1px solid var(--atlas-map-border);
+  border-radius: 4px;
+  font-size: 0.69rem;
+  font-weight: 650;
+  color: var(--atlas-map-secondary);
+}
+.atlas-map__regime-badge[data-regime='atmospheric-limit'],
+.atlas-map__regime-badge[data-regime='planetary'] {
+  border-color: color-mix(in srgb, var(--atlas-map-warning) 55%, var(--atlas-map-border));
+  color: var(--atlas-map-warning);
+}
+.atlas-map__surface-note {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  color: var(--atlas-map-ink);
+  font-weight: 620;
+}
+.atlas-map__surface-note b {
+  font-family: var(--number, monospace);
+  color: var(--atlas-map-surface-law);
+}
+.atlas-map__surface-note i {
+  width: 12px;
+  border-top: 2px dashed var(--atlas-map-surface-law);
+}
+.atlas-map__benchmark-note {
+  color: var(--atlas-map-secondary);
+  font-size: 0.71rem;
 }
 
 .atlas-map__legend > span { font-weight: 660; }
@@ -421,11 +470,11 @@
 
 @media (max-width: 600px) {
   .atlas-map__hud-top { gap: 6px; }
-  .atlas-map__projection button, .atlas-map__basemap button { padding: 4px 7px; font-size: 0.75rem; }
+  .atlas-map__projection button, .atlas-map__basemap button, .atlas-map__law-toggle button { padding: 4px 7px; font-size: 0.75rem; }
 }
 
 @media (pointer: coarse) {
-  .atlas-map__projection button, .atlas-map__basemap button, .atlas-map__tools button { min-width: 40px; min-height: 40px; }
+  .atlas-map__projection button, .atlas-map__basemap button, .atlas-map__law-toggle button, .atlas-map__tools button { min-width: 40px; min-height: 40px; }
   .atlas-map__marker { width: 44px; height: 44px; min-height: 44px; }
   .atlas-map__notices { top: 108px; }
 }
