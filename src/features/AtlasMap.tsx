@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FeatureCollection, MultiLineString } from 'geojson';
-import { Compass, Globe2, Layers, LocateFixed, Map as MapIcon, MapPin, Minus, Plus, Radar, Satellite, Scan, TriangleAlert } from 'lucide-react';
+import { ChevronDown, ChevronUp, Compass, Globe2, Layers, LocateFixed, Map as MapIcon, MapPin, Minus, Plus, Radar, Satellite, Scan, TriangleAlert } from 'lucide-react';
 import { Map as MapLibre, ScaleControl, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
@@ -79,6 +79,7 @@ export function AtlasMap({
   const [bordersFailed, setBordersFailed] = useState(false);
   const [countryLabelsFailed, setCountryLabelsFailed] = useState(false);
   const [fitNotice, setFitNotice] = useState('');
+  const [legendCollapsed, setLegendCollapsed] = useState(false);
 
   const circleData = useMemo(() => {
     const collection: FeatureCollection<MultiLineString, { color: string; selected: boolean }> = { type: 'FeatureCollection', features: [] };
@@ -470,8 +471,7 @@ export function AtlasMap({
       data-globe-coverage={String(energyRangeData.selectedCoversGlobe)}
       data-ring-segments={circleData.collection.features.reduce((total, feature) => total + feature.geometry.coordinates.length, 0)}
     >
-      <div className="atlas-map__frame">
-        <div ref={host} className="atlas-map__surface" />
+      <div className="atlas-map__viewport">
         <div className="atlas-map__hud-top">
           <div className="atlas-map__projection" role="group" aria-label="지도 보기">
             <button type="button" aria-pressed={view === 'globe'} onClick={() => onViewChange('globe')}><Globe2 aria-hidden="true" />지구본</button>
@@ -497,66 +497,88 @@ export function AtlasMap({
             </div>
           )}
         </div>
-        <div className="atlas-map__tools" role="group" aria-label="지도 조작">
-          <button type="button" disabled={mapState !== 'ready'} onClick={() => zoomBy(1)} aria-label="확대" title="확대"><Plus aria-hidden="true" /></button>
-          <button type="button" disabled={mapState !== 'ready'} onClick={() => zoomBy(-1)} aria-label="축소" title="축소"><Minus aria-hidden="true" /></button>
-          <button type="button" disabled={mapState !== 'ready' || selectedPointId === null} onClick={() => map.current?.jumpTo({ center: mapCenter(anchor), zoom: INITIAL_ZOOM, bearing: 0, pitch: 0 })} aria-label="기준점으로 이동" title="기준점으로 이동"><LocateFixed aria-hidden="true" /></button>
-          <button type="button" disabled={mapState !== 'ready' || circleData.legend.length === 0} onClick={fitCircles} aria-label="거리 원에 맞춤" title="거리 원에 맞춤"><Scan aria-hidden="true" /></button>
-        </div>
-        {mapState === 'loading' && <div className="atlas-map__fallback" role="status">지도를 불러오는 중입니다.</div>}
-        {mapState === 'unsupported' && <div className="atlas-map__fallback" role="status"><strong>지도를 표시할 수 없습니다.</strong><span>거리 패널의 좌표와 숫자 비교를 사용할 수 있습니다.</span></div>}
-        {mapState === 'ready' && (
-          <>
+        <div className="atlas-map__frame">
+          <div ref={host} className="atlas-map__surface" />
+          <div className="atlas-map__tools" role="group" aria-label="지도 조작">
+            <button type="button" disabled={mapState !== 'ready'} onClick={() => zoomBy(1)} aria-label="확대" title="확대"><Plus aria-hidden="true" /></button>
+            <button type="button" disabled={mapState !== 'ready'} onClick={() => zoomBy(-1)} aria-label="축소" title="축소"><Minus aria-hidden="true" /></button>
+            <button type="button" disabled={mapState !== 'ready' || selectedPointId === null} onClick={() => map.current?.jumpTo({ center: mapCenter(anchor), zoom: INITIAL_ZOOM, bearing: 0, pitch: 0 })} aria-label="기준점으로 이동" title="기준점으로 이동"><LocateFixed aria-hidden="true" /></button>
+            <button type="button" disabled={mapState !== 'ready' || circleData.legend.length === 0} onClick={fitCircles} aria-label="거리 원에 맞춤" title="거리 원에 맞춤"><Scan aria-hidden="true" /></button>
+          </div>
+          {mapState === 'loading' && <div className="atlas-map__fallback" role="status">지도를 불러오는 중입니다.</div>}
+          {mapState === 'unsupported' && <div className="atlas-map__fallback" role="status"><strong>지도를 표시할 수 없습니다.</strong><span>거리 패널의 좌표와 숫자 비교를 사용할 수 있습니다.</span></div>}
+          {mapState === 'ready' && (
             <div className="atlas-map__notices" role="status">{notices.map((message) => (
               <span key={message}><TriangleAlert aria-hidden="true" />{message}</span>
             ))}</div>
-            {(circleData.legend.length > 0 || energyPoints.length > 0) && <div className="atlas-map__legend" role="group" aria-label="지도 표시 범례">
-              {energyPoints.length > 0 && (
-                <div className="atlas-map__energy-legend">
-                  {energyRangeData.selectedRegime && (
-                    <span className="atlas-map__regime-badge" data-regime={energyRangeData.selectedRegime.id}>
-                      {energyRangeData.selectedRegime.label}
-                    </span>
+          )}
+        </div>
+        {mapState === 'ready' && (circleData.legend.length > 0 || energyPoints.length > 0) && (
+          <div className="atlas-map__legend" data-collapsed={String(legendCollapsed)} role="group" aria-label="지도 표시 범례">
+            <div className="atlas-map__legend-bar">
+              {energyPoints.length > 0 ? (
+                <span className="atlas-map__energy-note">
+                  <i aria-hidden="true" />
+                  E¹/³ 상대 범위
+                  {energyRangeData.selectedRadiusKm !== null && (
+                    <b>
+                      {formatEnergyKm.format(energyRangeData.selectedRadiusKm)} km
+                      {energyRangeData.selectedCoversGlobe
+                        ? ' · 지구 전 표면 100%'
+                        : energyRangeData.selectedEarthFraction >= 0.001
+                          ? ` · 지구 ${formatPercent.format(energyRangeData.selectedEarthFraction * 100)}%`
+                          : ''}
+                    </b>
                   )}
-                  <span className="atlas-map__energy-note">
-                    <i aria-hidden="true" />
-                    E¹/³ 상대 범위
-                    {energyRangeData.selectedRadiusKm !== null && (
-                      <b>
-                        {formatEnergyKm.format(energyRangeData.selectedRadiusKm)} km
-                        {energyRangeData.selectedCoversGlobe
-                          ? ' · 지구 전 표면 100%'
-                          : energyRangeData.selectedEarthFraction >= 0.001
-                            ? ` · 지구 ${formatPercent.format(energyRangeData.selectedEarthFraction * 100)}%`
-                            : ''}
-                      </b>
-                    )}
-                    {energyRangeData.selectedClamped === 'min' && <b>1 m 미만</b>}
-                  </span>
-                  {showSurfaceScaling && energyRangeData.selectedSurfaceRadiusKm !== null && (
-                    <span className="atlas-map__surface-note">
-                      <i aria-hidden="true" />
-                      E¹/² 표면적 비례
-                      <b>
-                        {formatEnergyKm.format(energyRangeData.selectedSurfaceRadiusKm)} km
-                        {energyRangeData.selectedSurfaceCoversGlobe ? ' (전 표면 도달)' : ''}
-                      </b>
-                    </span>
-                  )}
-                  {energyRangeData.selectedBenchmark && (
-                    <span className="atlas-map__benchmark-note">
-                      근접 기준: {energyRangeData.selectedBenchmark.benchmark.name}
-                      {energyRangeData.selectedBenchmark.ratio && ` × ${energyRangeData.selectedBenchmark.ratio}배`}
-                    </span>
-                  )}
-                </div>
+                  {energyRangeData.selectedClamped === 'min' && <b>1 m 미만</b>}
+                </span>
+              ) : (
+                <span className="atlas-map__energy-note">직접 지정한 거리 비교 원</span>
               )}
-              {!!circleData.legend.length && <div className="atlas-map__distance-legend">
-                <span>직접 지정한 거리 비교 원 (점선)</span>
-                <ul>{circleData.legend.map((entry) => <li key={entry.id}><i aria-hidden="true" style={{ color: entry.color }} />{entry.distance} km</li>)}</ul>
-              </div>}
-            </div>}
-          </>
+              <button
+                type="button"
+                className="atlas-map__legend-toggle"
+                aria-expanded={!legendCollapsed}
+                aria-label={legendCollapsed ? '범례 펼치기' : '범례 접기'}
+                onClick={() => setLegendCollapsed((value) => !value)}
+              >
+                {legendCollapsed ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+              </button>
+            </div>
+            {!legendCollapsed && (
+              <div className="atlas-map__legend-details">
+                {energyPoints.length > 0 && (
+                  <div className="atlas-map__energy-legend">
+                    {energyRangeData.selectedRegime && (
+                      <span className="atlas-map__regime-badge" data-regime={energyRangeData.selectedRegime.id}>
+                        {energyRangeData.selectedRegime.label}
+                      </span>
+                    )}
+                    {showSurfaceScaling && energyRangeData.selectedSurfaceRadiusKm !== null && (
+                      <span className="atlas-map__surface-note">
+                        <i aria-hidden="true" />
+                        E¹/² 표면적 비례
+                        <b>
+                          {formatEnergyKm.format(energyRangeData.selectedSurfaceRadiusKm)} km
+                          {energyRangeData.selectedSurfaceCoversGlobe ? ' (전 표면 도달)' : ''}
+                        </b>
+                      </span>
+                    )}
+                    {energyRangeData.selectedBenchmark && (
+                      <span className="atlas-map__benchmark-note">
+                        근접 기준: {energyRangeData.selectedBenchmark.benchmark.name}
+                        {energyRangeData.selectedBenchmark.ratio && ` × ${energyRangeData.selectedBenchmark.ratio}배`}
+                      </span>
+                    )}
+                  </div>
+                )}
+                {!!circleData.legend.length && <div className="atlas-map__distance-legend">
+                  <span>직접 지정한 거리 비교 원 (점선)</span>
+                  <ul>{circleData.legend.map((entry) => <li key={entry.id}><i aria-hidden="true" style={{ color: entry.color }} />{entry.distance} km</li>)}</ul>
+                </div>}
+              </div>
+            )}
+          </div>
         )}
       </div>
       <footer className="atlas-map__footer">
