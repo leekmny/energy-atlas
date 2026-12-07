@@ -19,15 +19,36 @@
 | **RFC 7946 — The GeoJSON Format**, H. Butler, M. Daly, A. Doyle, S. Gillies, S. Hagen, T. Schaub, 2016-08. [RFC Editor](https://www.rfc-editor.org/rfc/rfc7946) · [IETF 원문](https://datatracker.ietf.org/doc/html/rfc7946) | §3.1.1 좌표 순서, §3.1.6 링 방향, §3.1.9 날짜변경선 분할, §4 좌표 기준 | `src/domain/geometry/`에서 `[경도, 위도]` 순서를 사용하고 날짜변경선에 걸치는 지도 도형의 연결을 처리합니다. 표준 원문과 예제 도형은 제품에 재배포하지 않습니다. |
 | **Spherical Cap**, Eric W. Weisstein, Wolfram MathWorld. [원문](https://mathworld.wolfram.com/SphericalCap.html) | 식 (16)의 구면 표면적 `A = 2πRh` | `src/domain/geometry/`에서 구면 모형에 사용합니다. `h = R(1 − cos(s/R))`를 대입하고 반각 항등식으로 바꾼 형태를 계산합니다. 구면 모형의 적용 범위는 `0 ≤ s ≤ πR`입니다. 원문의 도판과 설명문은 사용하지 않습니다. |
 | **Natural Earth — Land (1:110m)**, Tom Patterson, Nathaniel Vaughn Kelso 및 기여자. [데이터 안내](https://www.naturalearthdata.com/downloads/110m-physical-vectors/110m-land/) · [Terms of Use](https://www.naturalearthdata.com/about/terms-of-use/) · [배포 저장소 v5.1.2](https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_110m_land.geojson) | 주요 섬을 포함한 육지 폴리곤 및 공개 도메인 선언. 웹 안내의 개별 레이어 버전은 4.0.0이고, 내려받은 GeoJSON의 저장소 태그는 v5.1.2입니다. | `src/features/AtlasMap.tsx`에서 [기본 배경 데이터](../public/data/land.geojson)를 불러옵니다. 출처 표기는 자율이지만 지도에 “Made with Natural Earth”를 표시합니다. 세계 지도용으로 단순화한 해안선이라 세부 지형에는 한계가 있습니다. |
+| **Natural Earth — Admin 0 Boundary Lines (1:110m)**, Natural Earth 기여자. [데이터 안내](https://www.naturalearthdata.com/downloads/110m-cultural-vectors/110m-admin-0-boundary-lines/) · [분쟁 경계 정책](https://www.naturalearthdata.com/about/disputed-boundaries-policy/) · [Terms of Use](https://www.naturalearthdata.com/about/terms-of-use/) · [배포 저장소 v5.1.2](https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_110m_admin_0_boundary_lines_land.geojson) | 육상 국가 경계 레이어 버전 5.1.0과 데이터 저장소 태그 v5.1.2, 실효 지배를 기준으로 한 기본 경계 분류와 지역별 표기 선택지, 공개 도메인 선언 | `src/features/mapProvider.ts`에서 [육상 경계선](../public/data/borders.geojson)을 표시합니다. 원본의 기본 경계 분류를 따릅니다. 국제 경계는 실선, 분쟁·통제·청구·미확정 등 기타 경계는 점선으로 표시합니다. 지역별 관점 속성과 해상 경계는 생략합니다. 세계 지도용으로 단순화된 자료이므로 법적 경계는 해당 기관의 공식 지도를 확인하세요. |
 | **Tile Usage Policy**, OpenStreetMap Foundation. [원문](https://operations.osmfoundation.org/policies/tiles/) | §§1–4의 타일 주소, 저작자 표기, 요청 식별과 캐시, 대량 요청·오프라인 사용 금지 | `src/features/mapProvider.ts`에서 외부 지도 제공자를 설정할 수 있습니다. 이 정책의 적용 대상은 OSMF의 표준 래스터 타일 서버입니다. 기본 지도는 이 서버에 요청하지 않습니다. 운영에서 다른 제공자를 선택할 때는 해당 서비스의 정책과 저작자 표기를 따릅니다. |
 
 Natural Earth [다운로드 원본](https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_110m_land.geojson)의 SHA-256은 `9e0729ee253ca7d7a5c4ae9395fb1902264c5377c52e224d13dd85010e2835d9`입니다. 로컬 사본은 기존 좌표를 보존하고 RFC 7946에 맞게 이전 형식의 `crs` 속성을 제거한 뒤 폴리곤 링 방향을 정리했습니다. 배포 파일 SHA-256은 `7008e497a7037ab95d8811b192cdb14b3f46c5fe2f057d650593bfba6d4129ba`입니다.
 
-## 교육 설명과 인터페이스 참고
+육상 경계선 [다운로드 원본](https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_110m_admin_0_boundary_lines_land.geojson)의 SHA-256은 `d42479fd79552cca4eec7f85fcdca717a790d29ff06be7676f1af0568c6d3f7c`입니다. 배포 파일은 총 331개 피처의 원본 좌표와 경계 분류(`FEATURECLA`)를 유지하고, 그 밖의 속성과 레거시 `crs`를 덜어냈습니다. 배포 파일 SHA-256은 `3e19d6a2194ab9dec94c1d921093ecdde37289ee80dc9b265ddcd14cb83efa77`입니다.
+
+지도 제목 옆 `지도 출처` 버튼은 `출처와 한계` 탭을 열고 초점을 옮깁니다. 이 탭에서 세계 지도용 `1:110m` 축척, 경계 분류와 Natural Earth 원본 자료 링크를 확인할 수 있습니다. [지도 제목과 이동](../src/App.tsx) · [출처 탭](../src/features/LearnPanel.tsx)
+
+## 지도 인터페이스 참고
+
+아래 공식 페이지의 접근일은 모두 2026-12-07(한국 표준시)입니다. 초기 화면과 첫 Tab 위치의 Chromium 관찰은 별도로 정리했습니다. [참고 조사](REFERENCE-REVIEW.md)
 
 | 자료 | 확인한 항목 | 적용과 사용 범위 |
 | --- | --- | --- |
-| **NUKEMAP FAQ**, Alex Wellerstein. 발행일 미표기. [원문](https://nuclearsecrecy.com/nukemap/faq/) | What are the terms of use for the NUKEMAP?, Can I host my own mirror of the NUKEMAP?, Why was the NUKEMAP created? | 교육용 지도 인터페이스의 참고 자료입니다. 운영자는 FAQ에서 자체 서버 미러를 호스팅하지 말라고 요청합니다. ENERGY ATLAS의 화면과 계산은 독립 구현입니다. |
+| **Nuclear War Simulator — About**, Nuclear War Simulator 공식 사이트. 발행일 미표기. [원문](https://nuclearwarsimulator.com/) | 소개와 공개 영상 링크, `Modding and interfaces`에 설명된 사용자 자료 교환 | [설명 탭](../src/features/LearnPanel.tsx)의 단계별 자료 안내와 [저장 화면](../src/features/StorageControls.tsx)의 교환 방식 설명에 참고했습니다. 공개 웹 소개를 확인했으며 설치형 제품의 동작과 저장 파일 형식은 이 조사에서 확인하지 않았습니다. |
+| **Nuclear War Simulator — Screenshots**, Nuclear War Simulator 공식 사이트. 발행일 미표기. [원문](https://nuclearwarsimulator.com/screenshots/) | 주제별 섹션 제목과 공개 화면 자료 | [설명 탭](../src/features/LearnPanel.tsx)의 주제 구성을 검토할 때 참고했습니다. 갤러리 자료는 사용 흐름의 참고이며, 스크린샷을 앱에 포함하지 않았습니다. |
+| **Nuke Map**, Micky Dollimore. 발행일 미표기. [원문](https://nukemap.app/) | 지도에 표시할 주제 레이어, 목록과 자료 안내로의 이동 | [지도 레이어](../src/features/PointControls.tsx)와 [지도 제목의 출처 이동](../src/App.tsx)에 참고했습니다. |
+| **Nuke Map — About and editorial standards**, Micky Dollimore. 발행일 미표기. [원문](https://nukemap.app/about/) | 공개 교육 목적, 자료 범위, 표현 원칙, 정정 안내, 제작자 표기 | [설명 탭](../src/features/LearnPanel.tsx)의 교육 자료 표현과 출처 접근에 참고했습니다. |
+| **Nuke Map — Open data**, Micky Dollimore. 자료 기준일 2026-11-17. [원문](https://nukemap.app/data/) | JSON·CSV 제공, 형식별 누락 표기, 자료별 출처와 라이선스 | 이 문서와 [출처 탭](../src/features/LearnPanel.tsx)에 사용하는 지도 데이터의 원문과 사용 조건을 연결하는 방식을 참고했습니다. |
+| **Nuke Map — Methodology**, Micky Dollimore. 자료 기준일 2026-11-17. [원문](https://nukemap.app/methodology/) | 추정값과 누락값 처리, 표에는 남아 있어도 지도에 표시할 좌표가 없는 자료의 처리 | [거리 패널](../src/features/DistancePanel.tsx)의 표시 제한과 대체 수치, [지도](../src/features/AtlasMap.tsx)의 자료 오류 안내를 검토했습니다. |
+| **NUKEMAP by Alex Wellerstein**, Alex Wellerstein. [원문](https://nuclearsecrecy.com/nukemap/) | 지도와 입력 패널, 표식 추가·지우기, 지도 레이어, 기준 위치로 이동 | [지도 조작](../src/features/AtlasMap.tsx)과 [관찰점 선택·지우기](../src/features/PointControls.tsx)의 배치에 참고했습니다. ENERGY ATLAS는 지도 빈 곳을 누르면 관찰점을 바로 추가합니다. |
+| **NUKEMAP FAQ**, Alex Wellerstein. 발행일 미표기. [원문](https://nuclearsecrecy.com/nukemap/faq/) | `What are the terms of use for the NUKEMAP?`, `Can I host my own mirror of the NUKEMAP?`, `Why was the NUKEMAP created?` | 교육 목적과 근사치 해석의 범위를 [설명 탭](../src/features/LearnPanel.tsx) 및 [알려진 제한](LIMITATIONS.md)에서 안내하는 데 참고했습니다. FAQ는 자체 서버 미러를 호스팅하지 말라고 요청합니다. |
+
+세 사이트는 공개 인터페이스와 문서 구조를 참고했습니다. ENERGY ATLAS의 화면과 계산은 독립 구현이며, 세 사이트의 코드·이미지·데이터를 재배포하지 않습니다.
+
+## 교육 설명과 모델 적용 범위
+
+| 자료 | 확인한 항목 | 적용과 사용 범위 |
+| --- | --- | --- |
 | **NUKEMAP and the Ukraine–Russia war (so far)**, Alex Wellerstein, 2022-04-09. [원문](https://blog.nuclearsecrecy.com/2022/04/09/nukemap-ukraine-russia-war/) | 본문에서 NUKEMAP Classic과 큰 입력에 관해 설명한 문단 | 저자는 Classic의 초대형 입력으로 얻은 계산을 신뢰하기 어렵다고 썼고, 당시 모델이 100 Mt를 넘으면 작동하지 않으며 100 Mt에서도 부정확할 수 있다는 경고를 제안했습니다. [알려진 제한](LIMITATIONS.md)에서 단위 환산과 물리 모델의 적용 범위를 설명할 때 참고했습니다. |
 | **NUKEMAP roadmap**, Alex Wellerstein, 2026-02-10. [원문](https://blog.nuclearsecrecy.com/2026/02/10/nukemap-roadmap/) | 새 라이브러리와 GitHub 공개 계획을 설명한 문단 | 발표된 계획을 확인했습니다. 후속 배포 여부와 실제 배포물의 라이선스는 이 조사에서 확인하지 않았습니다. 프로젝트는 이 라이브러리에 의존하지 않습니다. |
 | **Nuclear Blasts: Frequently Asked Questions**, 미국 CDC, 2024-04-10. [원문](https://www.cdc.gov/radiation-emergencies/about/nuclear-blast-faq.html) | What is a nuclear blast, Effects of a nuclear blast | `src/features/LearnPanel.tsx`의 영향 탭에서 충격파, 열과 빛, 초기 방사선, 낙진의 차이를 한국어로 설명하는 데 사용합니다. 현상의 종류와 특성만 참고하고 원문의 도판은 사용하지 않습니다. |

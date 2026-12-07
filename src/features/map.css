@@ -32,6 +32,7 @@
 .atlas-map__surface {
   position: absolute;
   inset: 0;
+  z-index: 0;
   background-color: var(--atlas-map-surface);
   background-image: linear-gradient(var(--atlas-map-grid) 1px, transparent 1px), linear-gradient(90deg, var(--atlas-map-grid) 1px, transparent 1px);
   background-size: 40px 40px;
@@ -39,7 +40,7 @@
 }
 
 .atlas-map__surface.maplibregl-map { font: inherit; }
-.atlas-map:not([data-map-state='ready']) .maplibregl-canvas { opacity: 0; }
+.atlas-map:not([data-map-state='ready']) :is(.maplibregl-canvas, .atlas-map__marker) { visibility: hidden; }
 .atlas-map .maplibregl-canvas:focus-visible { outline: 2px solid var(--atlas-map-accent); outline-offset: -3px; }
 
 .atlas-map__projection,
@@ -94,28 +95,105 @@
 .atlas-map button:disabled { background-color: var(--atlas-map-disabled); color: var(--atlas-map-disabled-ink); cursor: default; }
 
 .atlas-map__marker {
+  display: grid;
+  place-items: center;
   box-sizing: border-box;
-  width: 20px;
-  height: 20px;
-  border: 2px solid var(--atlas-map-accent);
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
   border-radius: 50%;
-  background: var(--atlas-map-space);
-  box-shadow: 0 0 0 4px var(--atlas-map-shadow);
+  background: transparent;
+  color: var(--atlas-map-secondary);
+  cursor: pointer;
 }
 
-.atlas-map__marker::before,
-.atlas-map__marker::after {
+.atlas-map__marker[data-selected='true'] { z-index: 1; color: var(--atlas-map-accent); }
+.atlas-map__marker.maplibregl-marker-covered { visibility: hidden; pointer-events: none; }
+
+.atlas-map__point-icon {
+  position: relative;
+  box-sizing: border-box;
+  display: block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  background: var(--atlas-map-space);
+  box-shadow: 0 0 0 3px var(--atlas-map-shadow);
+  pointer-events: none;
+}
+
+.atlas-map__marker[data-selected='true'] .atlas-map__point-icon { width: 20px; height: 20px; }
+.atlas-map__marker:hover .atlas-map__point-icon { background: var(--atlas-map-hover); }
+.atlas-map__marker:active .atlas-map__point-icon { background: var(--atlas-map-pressed); }
+
+.atlas-map__point-icon::before {
   position: absolute;
   top: 50%;
   left: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
   content: '';
-  background-color: var(--atlas-map-accent);
+  background-color: currentColor;
   transform: translate(-50%, -50%);
-  width: 9px;
-  height: 1px;
 }
 
-.atlas-map__marker::after { width: 1px; height: 9px; }
+.atlas-map__marker[data-selected='true'] .atlas-map__point-icon::before { width: 9px; height: 1px; border-radius: 0; }
+.atlas-map__marker[data-selected='true'] .atlas-map__point-icon::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 1px;
+  height: 9px;
+  content: '';
+  background-color: currentColor;
+  transform: translate(-50%, -50%);
+}
+
+.atlas-map__point-stamp {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 28px;
+  height: 28px;
+  box-sizing: border-box;
+  border: 2px solid var(--atlas-map-accent);
+  border-radius: 8px;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  animation: atlas-map-mark-point 420ms ease-out both;
+}
+
+.atlas-map__point-label {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 16px);
+  transform: translateX(-50%);
+  max-width: 160px;
+  width: max-content;
+  padding: 2px 8px;
+  border: 1px solid var(--atlas-map-border);
+  border-radius: 4px;
+  background-color: var(--atlas-map-overlay);
+  color: var(--atlas-map-ink);
+  font: inherit;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.atlas-map__marker[data-selected='false'] .atlas-map__point-label { visibility: hidden; }
+
+@keyframes atlas-map-mark-point {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
 
 .atlas-map__legend {
   left: 12px;
@@ -196,9 +274,11 @@
 
 @media (pointer: coarse) {
   .atlas-map__projection button, .atlas-map__tools button { min-width: 44px; min-height: 44px; }
+  .atlas-map__marker { width: 44px; height: 44px; }
   .atlas-map__notices { top: 68px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .atlas-map .maplibregl-cooperative-gesture-screen { transition: none; }
+  .atlas-map__point-stamp { display: none; animation: none; }
 }

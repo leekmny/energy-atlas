@@ -26,6 +26,7 @@ const sourceLinks = {
   sphere: 'https://mathworld.wolfram.com/SphericalCap.html',
   decimal: 'https://mikemcl.github.io/decimal.js/',
   naturalEarth: 'https://www.naturalearthdata.com/about/terms-of-use/',
+  boundaries: 'https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_110m_admin_0_boundary_lines_land.geojson',
 };
 
 const format = new Intl.NumberFormat('ko-KR', { maximumSignificantDigits: 8 });
@@ -106,7 +107,7 @@ export function LearnPanel({ tab, setTab, distance, setDistance, sectionRef }: {
           <ul className="source-list">
             <li>에너지는 J 단위의 십진 문자열로 저장합니다. 입력 길이와 지수에 기술적 범위가 있고, 표시에는 선택한 유효숫자를 적용합니다. <a href={sourceLinks.decimal}>Decimal.js 문서</a></li>
             <li>지도 원은 WGS84 측지선의 표본점으로 그립니다. 표시가 어려운 거리는 구면 기하 탭에서 비교할 수 있습니다. <a href={sourceLinks.geographiclib}>GeographicLib 예제</a></li>
-            <li>기본 지도는 1:110m 육지 윤곽을 사용합니다. <a href={sourceLinks.naturalEarth}>Natural Earth 사용 조건</a></li>
+            <li>기본 지도는 Natural Earth의 1억 1천만분의 1 세계 지도 자료를 사용합니다. 확대하면 해안선과 국경의 세부 모양이 생략된 것을 볼 수 있습니다. 실선은 국제 경계, 점선은 자료가 분쟁·통제선 등으로 분류한 경계입니다. <a href={sourceLinks.boundaries}>육상 경계 원본 데이터</a> · <a href={sourceLinks.naturalEarth}>Natural Earth 사용 조건</a></li>
             <li>지도에는 사용자가 입력한 거리를 표시합니다. 영향 탭은 각 현상의 성격을 정성적으로 다룹니다.</li>
           </ul>
         </>}

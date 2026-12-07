@@ -97,7 +97,7 @@ export function EnergyPanel({ state, evaluation, onChange }: Props) {
           <label>원본 입력 ({originalEnergyUnit})<input readOnly value={rawEnergyInput} onFocus={(event) => event.target.select()} /></label>
           <label>기준 에너지 (J)<input readOnly value={canonical} onFocus={(event) => event.target.select()} /></label>
           <label>표시 유효숫자 <select value={digits}
-            onChange={(event) => onChange({ displayPreferences: { significantDigits: Number(event.target.value) } })}>
+            onChange={(event) => onChange({ displayPreferences: { ...displayPreferences, significantDigits: Number(event.target.value) } })}>
             {Array.from({ length: MAX_DISPLAY_DIGITS - MIN_DISPLAY_DIGITS + 1 }, (_, index) => index + MIN_DISPLAY_DIGITS)
               .map((count) => <option key={count}>{count}</option>)}
           </select></label>

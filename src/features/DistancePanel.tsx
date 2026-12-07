@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { distanceCircle } from '../domain/geometry';
-import { MAX_DISTANCES, type AtlasState } from '../domain/state';
+import { MAX_DISTANCES, MAX_ENERGY_POINTS, type AtlasState, type ObservationAnchor } from '../domain/state';
 import { entryId } from './entryId';
 
 const colors = ['#5de3ca', '#ffb178', '#91b7f9'];
@@ -10,9 +10,10 @@ interface Props {
   state: AtlasState;
   onChange: (changes: Partial<AtlasState>) => void;
   onGeometry: (distance: number) => void;
+  onPlacePoint: (anchor: ObservationAnchor) => void;
 }
 
-export function DistancePanel({ state, onChange, onGeometry }: Props) {
+export function DistancePanel({ state, onChange, onGeometry, onPlacePoint }: Props) {
   const { observationAnchor: anchor, manualReferenceDistances: distances, mapView } = state;
   const [draft, setDraft] = useState<{ latitude: string; longitude: string; source: AtlasState['observationAnchor'] } | null>(null);
   const [error, setError] = useState('');
@@ -29,7 +30,12 @@ export function DistancePanel({ state, onChange, onGeometry }: Props) {
       setError('위도는 −90~90°, 경도는 −180~180°로 입력하세요.');
       return;
     }
-    onChange({ observationAnchor: { latitude, longitude } });
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    if (state.selectedPointId === null || (submitter instanceof HTMLButtonElement && submitter.value === 'add')) {
+      onPlacePoint({ latitude, longitude });
+    } else {
+      onChange({ observationAnchor: { latitude, longitude } });
+    }
     setDraft(null);
     setError('');
   }
@@ -54,10 +60,14 @@ export function DistancePanel({ state, onChange, onGeometry }: Props) {
             onChange={(event) => { setDraft({ ...coordinates, latitude: event.target.value, source: anchor }); setError(''); }} /></label>
           <label>경도<input type="number" min="-180" max="180" step="any" required value={coordinates.longitude}
             onChange={(event) => { setDraft({ ...coordinates, longitude: event.target.value, source: anchor }); setError(''); }} /></label>
-          <button type="submit">좌표 적용</button>
+          <div className="coordinate-actions">
+            <button type="submit" disabled={!state.selectedPointId}>좌표 적용</button>
+            <button type="submit" value="add" disabled={state.energyPoints.length >= MAX_ENERGY_POINTS}>새 지점 추가</button>
+          </div>
           {error && draft?.source === anchor && <p className="error-text" role="alert">{error}</p>}
         </fieldset>
       </form>
+      {!state.selectedPointId && distances.length > 0 && <p className="helper">지점을 추가하면 이 거리로 비교 원을 그립니다.</p>}
       <ul className="distance-list" aria-label="직접 지정한 거리 비교 원">
         {distances.map((entry, index) => {
           const result = results[index];
@@ -71,7 +81,7 @@ export function DistancePanel({ state, onChange, onGeometry }: Props) {
               <label className="distance-value">
                 <input type="text" inputMode="decimal" aria-label={`거리 ${index + 1} (km)`}
                   aria-invalid={result?.status === 'invalid-input' || result?.status === 'numerical-error'}
-                  aria-describedby={errorId} value={entry.raw}
+                  aria-describedby={result?.status === 'available' && !state.selectedPointId ? undefined : errorId} value={entry.raw}
                   onChange={(event) => updateDistance(entry.id, { raw: event.target.value })} />
                 <span aria-hidden="true">km</span>
               </label>
@@ -79,7 +89,7 @@ export function DistancePanel({ state, onChange, onGeometry }: Props) {
                 onClick={() => onChange({ manualReferenceDistances: distances.filter((item) => item.id !== entry.id) })}>×</button>
             </div>
             {result?.status === 'available'
-              ? <p id={errorId} className="helper distance-detail">WGS84 표본 면적 ≈ {areaFormatter.format(result.areaKm2)} km²{!entry.visible && ' · 지도에서 숨김'}</p>
+              ? state.selectedPointId && <p id={errorId} className="helper distance-detail">WGS84 표본 면적 ≈ {areaFormatter.format(result.areaKm2)} km²{!entry.visible && ' · 지도에서 숨김'}</p>
               : <div id={errorId} className="distance-detail distance-error">
                 <span>{result?.message}</span>
                 {result?.distanceKm !== undefined && <button type="button" className="text-action"

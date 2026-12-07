@@ -86,8 +86,21 @@ small { color: var(--muted); }
 .map-section { grid-area: map; padding: 0; overflow: clip; }
 .map-heading { display: flex; min-height: 64px; gap: 0.6rem; align-items: center; justify-content: space-between; padding: 0.75rem 1rem; border-bottom: 1px solid var(--line); }
 .map-heading p, .section-heading p { color: var(--muted); font-size: 0.8rem; margin-top: 0.18rem; }
-.map-model { color: var(--accent); border: 1px solid var(--line); border-radius: var(--control-radius); padding: 0.22rem 0.5rem; font-size: 0.75rem; }
+.map-source { flex-shrink: 0; color: var(--accent); font-size: 0.8rem; }
 .map-panel { height: clamp(410px, 56vh, 590px); background: var(--field); color: var(--ink); }
+.point-controls { padding: 0.72rem 1rem 0.65rem; border-top: 1px solid var(--line); }
+.point-actions, .point-delete, .point-layers, .border-key, .point-layers label { display: flex; align-items: center; }
+.point-actions { flex-wrap: wrap; align-items: end; gap: 0.55rem 1rem; }
+.point-picker { min-width: 0; flex: 1 1 14rem; }
+.point-picker label { display: block; margin-bottom: 0.2rem; }
+.point-delete { gap: 0.4rem; }
+.point-layers { flex-wrap: wrap; margin-top: 0.52rem; gap: 0.3rem 1rem; color: var(--muted); font-size: 0.78rem; }
+.point-layers label, .border-key { gap: 0.32rem; }
+.point-layers input { width: 16px; height: 16px; margin: 0; }
+.border-key i { width: 22px; border-top: 2px solid var(--soft); }
+.border-key .border-other { border-top-style: dashed; margin-left: 0.4rem; }
+.point-count { margin-left: auto; }
+.point-limit { padding: 0 1rem 0.75rem; color: var(--warm); font-size: 0.82rem; }
 .comparison-panel { grid-area: comparison; }
 .section-heading { display: flex; justify-content: space-between; align-items: start; gap: 0.65rem; margin-bottom: 0.75rem; }
 .section-heading button { flex: 0 0 auto; }
@@ -114,7 +127,8 @@ button.text-action { color: var(--accent); background: var(--transparent); borde
 .canonical summary { color: var(--soft); cursor: pointer; padding-block: 0.35rem; font-size: 0.81rem; }
 .canonical label { display: block; margin: 0.5rem 0; }
 
-.coordinates { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 0.42rem; align-items: end; border: 0; padding: 0; min-width: 0; }
+.coordinates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.42rem; align-items: end; border: 0; padding: 0; min-width: 0; }
+.coordinate-actions { display: flex; grid-column: 1 / -1; gap: 0.4rem; }
 .coordinates legend { font-size: 0.8rem; color: var(--soft); padding: 0 0 0.2rem; }
 .coordinates label input { font: 0.77rem var(--number); }
 .coordinates p { grid-column: 1 / -1; }

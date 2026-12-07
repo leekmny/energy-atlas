@@ -1,12 +1,17 @@
 import { useCallback, useRef, useState, type MouseEvent } from 'react';
 import { parseEnergy } from './domain/energy';
-import { initialState, stateFromUrl, type AtlasState } from './domain/state';
+import {
+  initialState, MAX_ENERGY_POINTS, placeEnergyPoint, removeAllPoints, removeSelectedPoint,
+  selectEnergyPoint, stateFromUrl, updateAtlasState, type AtlasState, type ObservationAnchor,
+} from './domain/state';
 import { AtlasMap } from './features/AtlasMap';
 import { EnergyPanel } from './features/EnergyPanel';
 import { ComparisonPanel } from './features/ComparisonPanel';
 import { DistancePanel } from './features/DistancePanel';
 import { LearnPanel, type LearnTab } from './features/LearnPanel';
 import { StorageControls } from './features/StorageControls';
+import { PointControls } from './features/PointControls';
+import { entryId } from './features/entryId';
 
 function loadInitial() {
   try {
@@ -33,7 +38,7 @@ export function App() {
   const [sphereDistance, setSphereDistance] = useState('500');
   const learnSection = useRef<HTMLElement>(null);
   const update = useCallback((changes: Partial<AtlasState>) => {
-    setState((current) => ({ ...current, ...changes }));
+    setState((current) => updateAtlasState(current, changes));
   }, []);
   const changeAnchor = useCallback((observationAnchor: AtlasState['observationAnchor']) => {
     update({ observationAnchor });
@@ -41,13 +46,24 @@ export function App() {
   const changeView = useCallback((mapView: AtlasState['mapView']) => {
     update({ mapView });
   }, [update]);
+  const placePoint = useCallback((anchor: ObservationAnchor) => {
+    const id = entryId();
+    setState(current => placeEnergyPoint(current, id, anchor));
+  }, []);
+  const selectPoint = useCallback((id: string) => {
+    setState(current => selectEnergyPoint(current, id));
+  }, []);
   const currentEnergy = parseEnergy(state.rawEnergyInput, state.originalEnergyUnit);
+
+  function openLearnTab(tab: LearnTab) {
+    setLearnTab(tab);
+    document.getElementById(`learn-tab-${tab}`)?.focus({ preventScroll: true });
+    learnSection.current?.scrollIntoView({ block: 'start' });
+  }
 
   function openGeometry(distance: number) {
     setSphereDistance(String(distance));
-    setLearnTab('geometry');
-    learnSection.current?.focus({ preventScroll: true });
-    learnSection.current?.scrollIntoView({ block: 'start' });
+    openLearnTab('geometry');
   }
 
   return (
@@ -70,19 +86,28 @@ export function App() {
           <section className="map-section panel" id="map" aria-labelledby="map-title">
             <div className="map-heading">
               <div>
-                <h2 id="map-title">거리 지도</h2>
-                <p>클릭 또는 드래그로 기준점 이동</p>
+                <h2 id="map-title">에너지 지도</h2>
+                <p>빈 곳을 누르면 지점을 추가합니다. 마커를 선택해 에너지를 수정하세요.</p>
               </div>
-              <span className="map-model">WGS84</span>
+              <button type="button" className="map-source" aria-controls="learn-panel-sources"
+                onClick={() => openLearnTab('sources')}>지도 출처</button>
             </div>
             <div className="map-panel">
               <AtlasMap anchor={state.observationAnchor} distances={state.manualReferenceDistances}
-                view={state.mapView} onAnchorChange={changeAnchor} onViewChange={changeView} />
+                energyPoints={state.energyPoints} selectedPointId={state.selectedPointId}
+                significantDigits={state.displayPreferences.significantDigits} showBorders={state.displayPreferences.showBorders}
+                view={state.mapView} onAnchorChange={changeAnchor} onViewChange={changeView}
+                onPlacePoint={placePoint} onSelectPoint={selectPoint} />
             </div>
+            <PointControls state={state} onSelect={selectPoint}
+              onDeleteSelected={() => setState(removeSelectedPoint)} onClear={() => setState(removeAllPoints)}
+              onBordersChange={showBorders => update({ displayPreferences: { ...state.displayPreferences, showBorders } })} />
+            {state.energyPoints.length === MAX_ENERGY_POINTS &&
+              <p className="point-limit" role="status">지점 {MAX_ENERGY_POINTS}개를 모두 사용했습니다. 지점을 지우면 새로 추가할 수 있습니다.</p>}
           </section>
           <div className="instrument-panel" id="energy">
             <EnergyPanel state={state} evaluation={currentEnergy} onChange={update} />
-            <DistancePanel state={state} onChange={update} onGeometry={openGeometry} />
+            <DistancePanel state={state} onChange={update} onGeometry={openGeometry} onPlacePoint={placePoint} />
           </div>
           <ComparisonPanel state={state} onChange={update} />
         </div>

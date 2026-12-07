@@ -1,8 +1,11 @@
 import type { FeatureCollection, LineString, MultiLineString } from 'geojson';
-import type { StyleSpecification } from 'maplibre-gl';
+import type { LineLayerSpecification, StyleSpecification } from 'maplibre-gl';
 import type { MapView } from '../domain/geometry';
 
 export const LAND_SOURCE = 'natural-earth';
+export const BORDERS_SOURCE = 'natural-earth-borders';
+export const BORDERS_LAYER = 'country-borders';
+export const DISPUTED_BORDERS_LAYER = 'disputed-borders';
 export const GRID_SOURCE = 'coordinate-grid';
 export const RASTER_SOURCE = 'external-tiles';
 export const RASTER_LAYER = 'external-basemap';
@@ -52,6 +55,12 @@ function graticule(): FeatureCollection<LineString> {
 }
 
 const grid = graticule();
+const internationalBoundary = 'International boundary (verify)';
+const boundaryPaint: LineLayerSpecification['paint'] = {
+  'line-color': '#b8c4c8',
+  'line-opacity': 0.68,
+  'line-width': ['interpolate', ['linear'], ['zoom'], 0, 0.55, 6, 1.2, 12, 1.65],
+};
 
 export function createMapStyle(view: MapView, landUrl: string, raster: RasterProvider | null): StyleSpecification {
   const empty: FeatureCollection<MultiLineString> = { type: 'FeatureCollection', features: [] };
@@ -60,6 +69,7 @@ export function createMapStyle(view: MapView, landUrl: string, raster: RasterPro
     projection: { type: view },
     sources: {
       [LAND_SOURCE]: { type: 'geojson', data: landUrl, tolerance: 0.3 },
+      [BORDERS_SOURCE]: { type: 'geojson', data: new URL('borders.geojson', landUrl).href, tolerance: 0.3 },
       [GRID_SOURCE]: { type: 'geojson', data: grid },
       [DISTANCE_SOURCE]: { type: 'geojson', data: empty, tolerance: 0, maxzoom: 16 },
     },
@@ -69,6 +79,16 @@ export function createMapStyle(view: MapView, landUrl: string, raster: RasterPro
       { id: 'land-fill', type: 'fill', source: LAND_SOURCE, paint: { 'fill-color': colors.land } },
       { id: 'shoreline', type: 'line', source: LAND_SOURCE, paint: { 'line-color': colors.shoreline, 'line-opacity': 0.54, 'line-width': 0.8 } },
       { id: GRID_SOURCE, type: 'line', source: GRID_SOURCE, paint: { 'line-color': colors.grid, 'line-opacity': ['case', ['get', 'major'], 0.25, 0.14], 'line-width': 0.75 } },
+      {
+        id: BORDERS_LAYER, type: 'line', source: BORDERS_SOURCE,
+        filter: ['==', ['get', 'boundaryClass'], internationalBoundary],
+        paint: boundaryPaint,
+      },
+      {
+        id: DISPUTED_BORDERS_LAYER, type: 'line', source: BORDERS_SOURCE,
+        filter: ['!=', ['get', 'boundaryClass'], internationalBoundary],
+        paint: { ...boundaryPaint, 'line-dasharray': [2.5, 2] },
+      },
       {
         id: 'distance-halo', type: 'line', source: DISTANCE_SOURCE,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
