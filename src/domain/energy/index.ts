@@ -106,11 +106,43 @@ export function energyLog(canonical: string): number {
 
 export const MIN_ENERGY_VISUAL_SCALE = 0.16;
 export const MAX_ENERGY_VISUAL_SCALE = 1;
+export const ENERGY_SCALE_REFERENCE_KM = 20;
+export const MIN_ENERGY_MAP_RADIUS_KM = 0.001;
+export const MAX_ENERGY_MAP_RADIUS_KM = 9850;
+const REFERENCE_MT_LOG10_J = Math.log10(4.184e15);
+const REFERENCE_KM_LOG10 = Math.log10(ENERGY_SCALE_REFERENCE_KM);
+
+export type EnergyGeographicRadius = {
+  radiusKm: number | null;
+  log10Km: number;
+  displayRadiusKm: number | null;
+  clamped: 'min' | 'max' | null;
+};
+
+/**
+ * Pure mathematical cube-root geographic scale: R(E) = 20 km * (E / 1 Mt)^(1/3).
+ * Used strictly as a proportional geographic indicator on Earth (not a weapon damage radius).
+ */
+export function energyGeographicRadius(canonical: string | null): EnergyGeographicRadius | null {
+  if (!canonical) return null;
+  const log10Km = REFERENCE_KM_LOG10 + (energyLog(canonical) - REFERENCE_MT_LOG10_J) / 3;
+  const rawKm = Math.abs(log10Km) <= 300 ? 10 ** log10Km : null;
+  const radiusKm = rawKm !== null && Number.isFinite(rawKm) && rawKm > 0 ? rawKm : null;
+
+  if (log10Km > Math.log10(MAX_ENERGY_MAP_RADIUS_KM)) {
+    return { radiusKm, log10Km, displayRadiusKm: MAX_ENERGY_MAP_RADIUS_KM, clamped: 'max' };
+  }
+  if (log10Km < Math.log10(MIN_ENERGY_MAP_RADIUS_KM)) {
+    return { radiusKm, log10Km, displayRadiusKm: null, clamped: 'min' };
+  }
+  const displayRadiusKm = 10 ** log10Km;
+  return { radiusKm: displayRadiusKm, log10Km, displayRadiusKm, clamped: null };
+}
 
 /**
  * Maps canonical energy (J) to a normalized relative symbol scale in
  * [MIN_ENERGY_VISUAL_SCALE, MAX_ENERGY_VISUAL_SCALE] on a log10 curve.
- * Used strictly for relative screen-space marker sizing, not physical distance.
+ * Used for relative burst animation sizing on screen.
  */
 export function energyVisualScale(canonical: string | null): number | null {
   if (!canonical) return null;

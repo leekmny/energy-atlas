@@ -168,43 +168,6 @@
 .atlas-map__marker[data-selected='false'] { z-index: 1; }
 .atlas-map__marker.maplibregl-marker-covered { visibility: hidden; pointer-events: none; }
 
-/* Persistent energy scale range aura */
-.atlas-map__energy-aura {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 240px;
-  height: 240px;
-  box-sizing: border-box;
-  border-radius: 50%;
-  border: 2.5px solid color-mix(in srgb, currentColor 90%, white 10%);
-  background: radial-gradient(
-    circle,
-    color-mix(in srgb, currentColor 34%, transparent) 0%,
-    color-mix(in srgb, currentColor 18%, transparent) 64%,
-    color-mix(in srgb, currentColor 10%, transparent) 100%
-  );
-  box-shadow:
-    0 0 20px color-mix(in srgb, currentColor 34%, transparent),
-    inset 0 0 24px color-mix(in srgb, currentColor 22%, transparent);
-  pointer-events: none;
-  opacity: 0.9;
-  transform: translate(-50%, -50%) scale(0.16);
-  transition: transform 220ms cubic-bezier(0.23, 1, 0.32, 1), opacity 180ms ease-out;
-}
-
-.atlas-map__marker[data-selected='false'] .atlas-map__energy-aura {
-  opacity: 0.78;
-  border-width: 2px;
-  box-shadow:
-    0 0 14px color-mix(in srgb, currentColor 26%, transparent),
-    inset 0 0 16px color-mix(in srgb, currentColor 16%, transparent);
-}
-
-.atlas-map__marker[data-valid='false'] .atlas-map__energy-aura {
-  opacity: 0;
-}
-
 /* Dramatic "펑!" multi-wave burst impact animation */
 .atlas-map__burst {
   position: absolute;
@@ -369,21 +332,28 @@
 }
 
 .atlas-map__legend li { display: inline-flex; gap: 4px; align-items: center; }
-.atlas-map__legend i { width: 12px; border-top: 2px solid currentColor; }
+.atlas-map__legend li i { width: 14px; border-top: 2px dashed currentColor; }
+.atlas-map__distance-legend { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--atlas-map-border); }
+.atlas-map__distance-legend:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.atlas-map__distance-legend > span { font-weight: 640; color: var(--atlas-map-secondary); }
 .atlas-map__energy-note {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin: 6px 0 0;
-  color: var(--atlas-map-secondary);
+  flex-wrap: wrap;
+  gap: 5px;
+  color: var(--atlas-map-ink);
+  font-weight: 640;
 }
-.atlas-map__legend > .atlas-map__energy-note:first-child { margin-top: 0; }
+.atlas-map__energy-note b {
+  font-family: var(--number, monospace);
+  color: var(--atlas-map-accent);
+}
 .atlas-map__energy-note i {
   width: 11px;
   height: 11px;
-  border: 1.5px solid var(--atlas-map-accent);
+  border: 2px solid var(--atlas-map-accent);
   border-radius: 50%;
-  background: color-mix(in srgb, var(--atlas-map-accent) 22%, transparent);
+  background: color-mix(in srgb, var(--atlas-map-accent) 26%, transparent);
 }
 
 .atlas-map__notices {
@@ -466,6 +436,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .atlas-map .maplibregl-cooperative-gesture-screen { transition: none; }
-  .atlas-map__energy-aura { transition: none; }
   .atlas-map__burst { display: none; }
 }

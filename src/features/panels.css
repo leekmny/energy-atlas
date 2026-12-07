@@ -98,6 +98,27 @@
 }
 .energy-panel .primary-reading output .scientific-unit { color: var(--accent); }
 .energy-panel .primary-reading strong { color: var(--soft); font-size: 0.87rem; }
+.energy-panel .energy-map-radius {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.5rem;
+  margin-top: 0.42rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.energy-panel .energy-map-radius strong {
+  color: var(--accent);
+  font-family: var(--number);
+  font-size: 0.86rem;
+}
+.energy-panel .energy-map-radius small {
+  width: 100%;
+  font-size: 0.71rem;
+  color: var(--muted);
+}
 .energy-panel .unit-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 0.85rem; margin-top: 0.63rem; }
 .energy-panel .unit-list > div { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 0.25rem; padding: 0.39rem 0; border-bottom: 1px solid var(--line); }
 .energy-panel .unit-list dt { color: var(--muted); font-size: 0.76rem; }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  displayEnergy, energyLog, energyRatio, energyVisualScale,
-  MAX_ENERGY_VISUAL_SCALE, MIN_ENERGY_VISUAL_SCALE, parseEnergy, type EnergyUnit,
+  displayEnergy, energyGeographicRadius, energyLog, energyRatio, energyVisualScale,
+  MAX_ENERGY_MAP_RADIUS_KM, MAX_ENERGY_VISUAL_SCALE, MIN_ENERGY_VISUAL_SCALE, parseEnergy, type EnergyUnit,
 } from '../../src/domain/energy';
 
 describe('TNT 에너지 환산', () => {
@@ -84,5 +84,30 @@ describe('에너지 표시와 비교', () => {
     expect(huge).toBeGreaterThan(ladder.at(-1)!);
     expect(Number.isFinite(maxExp)).toBe(true);
     expect(maxExp).toBeLessThanOrEqual(MAX_ENERGY_VISUAL_SCALE);
+  });
+
+  it('세제곱근 지리 상대 범위는 1 Mt와 100 Gt 사이에서 약 46.4배 차이를 만들고 극단값을 안전하게 제한한다', () => {
+    expect(energyGeographicRadius(null)).toBeNull();
+    const oneMt = parseEnergy('1', 'Mt');
+    const oneGt = parseEnergy('1', 'Gt');
+    const hundredGt = parseEnergy('100', 'Gt');
+    if (oneMt.status !== 'available' || oneGt.status !== 'available' || hundredGt.status !== 'available') {
+      throw new Error('unexpected parse failure');
+    }
+    const rMt = energyGeographicRadius(oneMt.canonical)!;
+    const rGt = energyGeographicRadius(oneGt.canonical)!;
+    const r100Gt = energyGeographicRadius(hundredGt.canonical)!;
+    expect(rMt.displayRadiusKm).toBeCloseTo(20, 6);
+    expect(rGt.displayRadiusKm).toBeCloseTo(200, 6);
+    expect(r100Gt.displayRadiusKm).toBeCloseTo(20 * Math.cbrt(100_000), 4);
+    expect(r100Gt.displayRadiusKm! / rMt.displayRadiusKm!).toBeCloseTo(Math.cbrt(100_000), 4);
+
+    const huge = energyGeographicRadius('1e+309')!;
+    expect(huge.clamped).toBe('max');
+    expect(huge.displayRadiusKm).toBe(MAX_ENERGY_MAP_RADIUS_KM);
+
+    const tiny = energyGeographicRadius('1e-400')!;
+    expect(tiny.clamped).toBe('min');
+    expect(tiny.displayRadiusKm).toBeNull();
   });
 });

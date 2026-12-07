@@ -1,6 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { ChevronDown, MapPin, SlidersHorizontal } from 'lucide-react';
-import { displayEnergy, MAX_DECIMAL_EXPONENT, MAX_DISPLAY_DIGITS, MIN_DISPLAY_DIGITS, parseEnergy, UNITS, type EnergyUnit } from '../domain/energy';
+import {
+  displayEnergy, energyGeographicRadius, MAX_DECIMAL_EXPONENT, MAX_DISPLAY_DIGITS, MIN_DISPLAY_DIGITS,
+  parseEnergy, UNITS, type EnergyUnit,
+} from '../domain/energy';
 import type { AtlasState } from '../domain/state';
 
 export function Scientific({ value, unit }: { value: string; unit?: string }) {
@@ -14,12 +17,14 @@ function plainExponent(value: number) {
 }
 
 const ENERGY_PRESETS: ReadonlyArray<{ label: string; raw: string; unit: EnergyUnit; title: string }> = [
-  { label: '15 kt', raw: '15', unit: 'kt', title: '15 kt (6.276 × 10¹³ J)' },
-  { label: '1 Mt', raw: '1', unit: 'Mt', title: '1 Mt (4.184 × 10¹⁵ J)' },
-  { label: '50 Mt', raw: '50', unit: 'Mt', title: '50 Mt (2.092 × 10¹⁷ J)' },
-  { label: '1 Gt', raw: '1', unit: 'Gt', title: '1 Gt (4.184 × 10¹⁸ J)' },
-  { label: '100 Tt', raw: '100', unit: 'Tt', title: '100 Tt (4.184 × 10²³ J, 대규모 소행성 충돌급)' },
+  { label: '15 kt', raw: '15', unit: 'kt', title: '15 kt (6.276 × 10¹³ J · 상대 범위 4.93 km)' },
+  { label: '1 Mt', raw: '1', unit: 'Mt', title: '1 Mt (4.184 × 10¹⁵ J · 상대 범위 20 km)' },
+  { label: '50 Mt', raw: '50', unit: 'Mt', title: '50 Mt (2.092 × 10¹⁷ J · 상대 범위 73.7 km)' },
+  { label: '1 Gt', raw: '1', unit: 'Gt', title: '1 Gt (4.184 × 10¹⁸ J · 상대 범위 200 km)' },
+  { label: '100 Gt', raw: '100', unit: 'Gt', title: '100 Gt (4.184 × 10²⁰ J · 상대 범위 928 km)' },
+  { label: '100 Tt', raw: '100', unit: 'Tt', title: '100 Tt (4.184 × 10²³ J · 상대 범위 9,283 km)' },
 ];
+const formatRadius = new Intl.NumberFormat('ko-KR', { maximumSignificantDigits: 4 });
 
 interface Props {
   state: AtlasState;
@@ -44,6 +49,7 @@ export function EnergyPanel({ state, evaluation, onChange, onApplyToMap }: Props
   const min = outsideGuide ? Math.max(-MAX_DECIMAL_EXPONENT, log - 12) : 0;
   const max = outsideGuide ? Math.min(MAX_DECIMAL_EXPONENT, log + 12) : 24;
   const displayJoules = canonical ? displayEnergy(canonical, 'J', digits) : null;
+  const geographicRadius = energyGeographicRadius(canonical);
   const visibleNotice = appliedNotice && appliedNotice.canonical === canonical && appliedNotice.unit === unit
     ? appliedNotice.text
     : '';
@@ -145,6 +151,17 @@ export function EnergyPanel({ state, evaluation, onChange, onApplyToMap }: Props
           <span className="reading-label">줄 환산값</span>
           <output aria-label="줄 환산값"><Scientific value={displayJoules === '—' ? canonical : displayJoules!} unit="J" /></output>
           {unit !== 'J' && <strong><Scientific value={displayEnergy(canonical, unit, digits)} unit={unit} /></strong>}
+          {geographicRadius && (
+            <div className="energy-map-radius">
+              <span>지도 상대 범위 (E¹/³)</span>
+              <strong>
+                {geographicRadius.displayRadiusKm !== null
+                  ? `${formatRadius.format(geographicRadius.displayRadiusKm)} km${geographicRadius.clamped === 'max' ? ' (반구 상한)' : ''}`
+                  : '1 m 미만'}
+              </strong>
+              <small>1 Mt = 20 km 기준 수학적 비례 · 피해 반경 아님</small>
+            </div>
+          )}
         </div>
         <dl className="unit-list" aria-label="다른 단위로 환산한 값">
           {UNITS.filter((item) => item !== 'J' && item !== unit).map((item) => (

@@ -1,7 +1,9 @@
 import { Marker } from 'maplibre-gl';
-import { displayEnergy, energyVisualScale, MIN_ENERGY_VISUAL_SCALE } from '../domain/energy';
+import { displayEnergy, energyGeographicRadius, energyVisualScale } from '../domain/energy';
 import type { Anchor } from '../domain/geometry';
 import type { EnergyPoint } from '../domain/state';
+
+const formatRadius = new Intl.NumberFormat('ko-KR', { maximumSignificantDigits: 4 });
 
 export function acknowledgeObservationMarker(record: { button: HTMLButtonElement }, scale?: number | null) {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -31,11 +33,6 @@ export function createObservationMarker(point: EnergyPoint, acknowledgePlacement
   button.className = 'atlas-map__marker';
   button.dataset.pointId = point.id;
 
-  const aura = document.createElement('span');
-  aura.className = 'atlas-map__energy-aura';
-  aura.setAttribute('aria-hidden', 'true');
-  button.append(aura);
-
   const icon = document.createElement('span');
   icon.className = 'atlas-map__point-icon';
   icon.setAttribute('aria-hidden', 'true');
@@ -59,23 +56,27 @@ export function createObservationMarker(point: EnergyPoint, acknowledgePlacement
     const point = marker.getLngLat().wrap();
     onMove({ latitude: point.lat, longitude: point.lng });
   });
-  return { marker, button, aura, label, anchor: point.anchor };
+  return { marker, button, label, anchor: point.anchor };
 }
 
 export function updateObservationMarker(record: ReturnType<typeof createObservationMarker>, point: EnergyPoint, selected: boolean, significantDigits: number, pointNumber: number) {
-  const { marker, button, aura, label } = record;
+  const { marker, button, label } = record;
   if (marker.isDraggable() !== selected) marker.setDraggable(selected);
   const canonical = point.canonicalEnergyJString;
   const value = canonical ? displayEnergy(canonical, point.selectedEnergyUnit, significantDigits) : null;
   const text = value && value !== '—' ? `${value} ${point.selectedEnergyUnit}` : canonical ? `${canonical} J` : '입력 확인';
   const scale = energyVisualScale(canonical);
+  const geographic = energyGeographicRadius(canonical);
+  const radiusLabel = geographic?.displayRadiusKm !== null && geographic?.displayRadiusKm !== undefined
+    ? ` · 상대 범위 ${formatRadius.format(geographic.displayRadiusKm)} km`
+    : '';
   const accessibleName = `관찰점 ${pointNumber}, ${text}`;
   if (label.textContent !== text) label.textContent = text;
-  aura.style.transform = `translate(-50%, -50%) scale(${(scale ?? MIN_ENERGY_VISUAL_SCALE).toFixed(4)})`;
   button.dataset.energyScale = scale === null ? '0' : scale.toFixed(4);
+  button.dataset.energyRadiusKm = geographic?.displayRadiusKm ? geographic.displayRadiusKm.toFixed(4) : '0';
   button.dataset.selected = String(selected);
   button.dataset.valid = String(Boolean(canonical));
   button.setAttribute('aria-label', accessibleName);
   button.setAttribute('aria-pressed', String(selected));
-  button.title = selected ? `${accessibleName} · 드래그하여 이동` : accessibleName;
+  button.title = selected ? `${accessibleName}${radiusLabel} · 드래그하여 이동` : `${accessibleName}${radiusLabel}`;
 }

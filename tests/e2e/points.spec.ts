@@ -136,10 +136,19 @@ test('여러 지점의 범위 표시 유지, 프리셋, 화이트 테마와 배�
   await expect(map).toHaveAttribute('data-map-state', 'ready');
   await expect(map).toHaveAttribute('data-persistent-rings', '3');
 
-  await page.getByRole('button', { name: '50 Mt', exact: true }).click();
-  await expect(page.getByLabel('에너지 값', { exact: true })).toHaveValue('50');
+  await page.getByRole('button', { name: '1 Mt', exact: true }).click();
+  await expect(page.getByLabel('에너지 값', { exact: true })).toHaveValue('1');
   await expect(page.getByLabel('에너지 단위', { exact: true })).toHaveValue('Mt');
-  await expect(map.locator('.atlas-map__marker[data-selected="true"] .atlas-map__point-label')).toHaveText('50 Mt');
+  const mtRadius = Number(await map.getAttribute('data-energy-radius-km'));
+  expect(mtRadius).toBeCloseTo(20, 1);
+
+  await page.getByRole('button', { name: '100 Gt', exact: true }).click();
+  await expect(page.getByLabel('에너지 값', { exact: true })).toHaveValue('100');
+  await expect(page.getByLabel('에너지 단위', { exact: true })).toHaveValue('Gt');
+  const hundredGtRadius = Number(await map.getAttribute('data-energy-radius-km'));
+  expect(hundredGtRadius).toBeGreaterThan(mtRadius * 40);
+  await expect(map.locator('.atlas-map__marker[data-selected="true"] .atlas-map__point-label')).toHaveText('100 Gt');
+  await expect(map).toHaveAttribute('data-energy-rings', '3');
 
   const canvas = map.locator('canvas').first();
   const bounds = await canvas.boundingBox();
@@ -150,6 +159,7 @@ test('여러 지점의 범위 표시 유지, 프리셋, 화이트 테마와 배�
 
   await expect(map.locator('.atlas-map__marker')).toHaveCount(2);
   await expect(map).toHaveAttribute('data-persistent-rings', '6');
+  await expect(map).toHaveAttribute('data-energy-rings', '6');
   await expect(map.locator('.atlas-map__marker[data-selected="false"] .atlas-map__point-label')).toBeVisible();
 
   await page.getByRole('button', { name: '화이트 테마로 전환' }).click();

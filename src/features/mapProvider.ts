@@ -11,6 +11,7 @@ export const GRID_SOURCE = 'coordinate-grid';
 export const RASTER_SOURCE = 'external-tiles';
 export const RASTER_LAYER = 'external-basemap';
 export const DISTANCE_SOURCE = 'manual-distance-circles';
+export const ENERGY_RANGE_SOURCE = 'energy-scale-circles';
 
 export type AtlasTheme = 'dark' | 'light';
 export type MapBasemap = 'detailed' | 'satellite' | 'minimal';
@@ -188,6 +189,7 @@ export function createMapStyle(
       [COUNTRY_LABEL_SOURCE]: { type: 'geojson', data: new URL('country-labels.geojson', landUrl).href },
       [GRID_SOURCE]: { type: 'geojson', data: grid },
       [DISTANCE_SOURCE]: { type: 'geojson', data: empty, tolerance: 0, maxzoom: 16 },
+      [ENERGY_RANGE_SOURCE]: { type: 'geojson', data: empty, tolerance: 0, maxzoom: 16 },
     },
     sky: {
       'sky-color': colors.space,
@@ -234,9 +236,9 @@ export function createMapStyle(
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': ['coalesce', ['get', 'color'], colors.circleFallback],
-          'line-opacity': ['case', ['==', ['get', 'selected'], false], 0.14, 0.24],
-          'line-width': ['case', ['==', ['get', 'selected'], false], 4.5, 6],
-          'line-blur': 2,
+          'line-opacity': ['case', ['==', ['get', 'selected'], false], 0.06, 0.11],
+          'line-width': 3.5,
+          'line-blur': 1.5,
         },
       },
       {
@@ -244,8 +246,38 @@ export function createMapStyle(
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': ['coalesce', ['get', 'color'], colors.circleFallback],
-          'line-opacity': ['case', ['==', ['get', 'selected'], false], 0.64, 0.96],
-          'line-width': ['case', ['==', ['get', 'selected'], false], 1.45, 2],
+          'line-opacity': ['case', ['==', ['get', 'selected'], false], 0.34, 0.62],
+          'line-width': ['case', ['==', ['get', 'selected'], false], 1.1, 1.35],
+          'line-dasharray': [5, 4],
+        },
+      },
+      {
+        id: 'energy-range-glow', type: 'line', source: ENERGY_RANGE_SOURCE,
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': ['coalesce', ['get', 'color'], colors.circleFallback],
+          'line-opacity': ['case', ['==', ['get', 'selected'], false], 0.24, 0.38],
+          'line-width': ['case', ['==', ['get', 'tier'], 'outer'], 14, 9],
+          'line-blur': 6,
+        },
+      },
+      {
+        id: 'energy-range-band', type: 'line', source: ENERGY_RANGE_SOURCE,
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': ['coalesce', ['get', 'color'], colors.circleFallback],
+          'line-opacity': ['case', ['==', ['get', 'selected'], false], 0.38, 0.56],
+          'line-width': ['case', ['==', ['get', 'tier'], 'outer'], 4.2, 2.6],
+          'line-blur': 1,
+        },
+      },
+      {
+        id: 'energy-range-outline', type: 'line', source: ENERGY_RANGE_SOURCE,
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': ['coalesce', ['get', 'color'], colors.circleFallback],
+          'line-opacity': ['case', ['==', ['get', 'selected'], false], 0.84, 0.98],
+          'line-width': ['case', ['==', ['get', 'tier'], 'outer'], 2.4, 1.5],
         },
       },
     ],
