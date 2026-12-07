@@ -6,11 +6,11 @@
 
 | 명령 | 관찰 결과 |
 | --- | --- |
-| `npm ci` | lockfile로 설치 완료 |
+| `npm ci` | 빈 임시 디렉터리에서 최종 프로젝트 manifest와 lockfile로 105개 패키지 설치 완료 |
 | `npm run typecheck` | 타입 검사 통과 |
-| `npm test` | 4개 파일, 60개 테스트 통과 |
+| `npm test` | 4개 파일, 62개 테스트 통과 |
 | `npm run build` | 프로덕션 빌드 완료. MapLibre 워커와 타사 라이선스 고지를 포함한 정적 파일 생성 |
-| `npm run test:e2e` | 데스크톱 Chromium 7개와 Pixel 7 에뮬레이션 7개 통과 |
+| `npm run test:e2e` | 데스크톱 Chromium 9개와 Pixel 7 에뮬레이션 9개 통과 |
 | `npm audit --omit=dev --audit-level=high` | 검사 시점에 프로덕션 의존성에서 알려진 취약점 0건 보고 |
 | Hallmark 브라우저 렌더 검사 | 화면 5종을 캡처했습니다. 실패 0건, 원형 마커 아이콘 스타일 경고 2건이었습니다. 지도에서 선택 지점을 식별하는 기호로 사용합니다. |
 
@@ -24,14 +24,23 @@
 
 [수치 테스트](../tests/unit/energy.test.ts) · [상태 테스트](../tests/unit/state.test.ts) · [기하 테스트](../tests/unit/geometry.test.ts) · [지도 데이터 테스트](../tests/unit/mapProvider.test.ts) · [기본 브라우저 흐름](../tests/e2e/atlas.spec.ts) · [관찰 지점과 국경선](../tests/e2e/points.spec.ts)
 
+## 리디자인 검수
+
+- 360·768·900·1024·1440px 너비에서 페이지의 가로 넘침이 0px였습니다. 양·음 지수의 라이브러리 한계값을 차트에 표시하고, 320~1440px 사이의 아홉 가지 폭에서 화면에 보이는 눈금 라벨의 겹침과 축 밖 넘침이 각각 0px인 것을 확인했습니다.
+- 저장 메뉴에서 Tab을 눌러 다음 조작으로 이동하면 메뉴가 닫히고 초점이 보입니다. 360×640, 768×480, 1440×760px에서 정방향·역방향 이동 시 저장 메뉴와 헤더가 초점을 가리지 않는지 확인했습니다. Escape로 닫으면 저장 버튼에 초점이 돌아갑니다.
+- 360px·1440px의 저장 오류, 에너지 오류, 설명 탭 네 개에서 axe-core 4.14.1의 WCAG 2 및 2.1 A·AA 규칙 검출은 0건이었습니다. 지도 캔버스처럼 배경이 여러 겹인 요소 일부는 자동 도구가 대비를 판정하지 못했습니다. 선택된 지도 보기 버튼, 거리 범례 본문, 입력 도움말의 CSS 색으로 계산한 대비는 각각 약 7.95:1, 8.26:1 이상, 7.56:1이었습니다.
+- 국가·지역 이름 파일만 차단했을 때 기본 지도와 거리 원, 10 Gt 마커가 유지됐습니다. 정상 상태에서는 데스크톱·모바일 양쪽에서 육지·국경·지명 GeoJSON과 로컬 글꼴 요청이 모두 HTTP 200으로 응답했습니다.
+
 ## 실제 브라우저 화면
 
-Chromium 159.0.8154.6에서 프로덕션 미리보기를 열어 캡처했습니다. 두 환경 모두 2 Gt 지점과 10 Gt 지점을 만든 뒤 10 Gt를 선택했습니다. 지도 마커에 10 Gt가 표시됐고, 육지와 국경선 파일은 각각 HTTP 200으로 내려왔습니다. 직접 입력한 거리 원 3개의 반경은 100·250·500 km였습니다.
+Chromium 159.0.8154.6에서 수정 전후의 프로덕션 미리보기를 같은 크기로 촬영했습니다. 서울의 첫 지점에 2 Gt를 입력하고 북위 36.6°, 동경 123.8°에 두 번째 지점을 추가해 10 Gt로 바꿨습니다. 두 지점과 직접 입력한 100·250·500 km 거리 원을 같은 조건으로 비교할 수 있습니다.
 
-| 환경 | 화면 |
-| --- | --- |
-| 데스크톱 1,440 × 1,000 | [10 Gt 입력과 국경선, 선택·전체 지우기](screenshots/desktop.png) · [축소한 지구본](screenshots/globe.png) |
-| Pixel 7 에뮬레이션 412 × 839 | [10 Gt 마커와 지점 목록](screenshots/mobile.png) · [에너지 및 거리 입력](screenshots/mobile-controls.png) |
+| 환경 | 수정 전 | 수정 후 |
+| --- | --- | --- |
+| 데스크톱 1,440 × 1,000 | [이전 화면](screenshots/before-desktop.png) | [에너지 지도](screenshots/desktop.png) · [축소한 지구본](screenshots/globe.png) |
+| Pixel 7 에뮬레이션 412 × 839 | [이전 화면](screenshots/before-mobile.png) | [지도와 하단 이동 메뉴](screenshots/mobile.png) · [에너지·거리 패널](screenshots/mobile-controls.png) |
+
+10 Gt를 두 기준값과 비교한 [로그 차트](screenshots/comparison.png)와 반구를 선택했을 때의 [구면 학습 패널](screenshots/geometry.png)도 실제 브라우저에서 촬영했습니다.
 
 ## 미확인 환경
 

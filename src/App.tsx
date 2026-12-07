@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState, type MouseEvent } from 'react';
+import { BookOpen, Orbit } from 'lucide-react';
 import { parseEnergy } from './domain/energy';
 import {
   initialState, MAX_ENERGY_POINTS, placeEnergyPoint, removeAllPoints, removeSelectedPoint,
@@ -11,6 +12,7 @@ import { DistancePanel } from './features/DistancePanel';
 import { LearnPanel, type LearnTab } from './features/LearnPanel';
 import { StorageControls } from './features/StorageControls';
 import { PointControls } from './features/PointControls';
+import { WorkspaceNav } from './features/WorkspaceNav';
 import { entryId } from './features/entryId';
 
 function loadInitial() {
@@ -22,10 +24,10 @@ function loadInitial() {
 }
 
 function preserveSharedAddress(event: MouseEvent<HTMLAnchorElement>) {
-  if (!window.location.hash.startsWith('#state=') || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   const target = document.querySelector<HTMLElement>(event.currentTarget.hash);
   if (!target) return;
-  event.preventDefault();
+  if (window.location.hash.startsWith('#state=')) event.preventDefault();
   target.tabIndex = -1;
   target.focus({ preventScroll: true });
   target.scrollIntoView({ block: 'start' });
@@ -71,27 +73,22 @@ export function App() {
       <a className="skip-link" href="#main-content" onClick={preserveSharedAddress}>본문으로 이동</a>
       <header className="site-header">
         <div className="header-inner">
-          <div className="brand">
-            <span className="brand-mark" aria-hidden="true"><i /></span>
-            <div>
-              <h1>ENERGY ATLAS</h1>
-              <p>에너지 규모와 지구상의 거리 비교</p>
-            </div>
-          </div>
+          <h1 className="brand"><Orbit aria-hidden="true" strokeWidth={2.15} /><span>Energy <b>Atlas</b></span></h1>
+          <WorkspaceNav onNavigate={preserveSharedAddress} />
           <StorageControls state={state} onRestore={setState} initialMessage={initial.message} />
         </div>
       </header>
       <main id="main-content" className="workspace" tabIndex={-1}>
+        <div className="workspace-title">
+          <div>
+            <h2 id="map-title">에너지 지도</h2>
+            <p>에너지를 입력하고 지도를 눌러 관찰 지점을 추가하세요.</p>
+          </div>
+          <button type="button" className="map-source" aria-controls="learn-panel-sources"
+            onClick={() => openLearnTab('sources')}><BookOpen aria-hidden="true" />지도 출처</button>
+        </div>
         <div className="workbench">
           <section className="map-section panel" id="map" aria-labelledby="map-title">
-            <div className="map-heading">
-              <div>
-                <h2 id="map-title">에너지 지도</h2>
-                <p>빈 곳을 누르면 지점을 추가합니다. 마커를 선택해 에너지를 수정하세요.</p>
-              </div>
-              <button type="button" className="map-source" aria-controls="learn-panel-sources"
-                onClick={() => openLearnTab('sources')}>지도 출처</button>
-            </div>
             <div className="map-panel">
               <AtlasMap anchor={state.observationAnchor} distances={state.manualReferenceDistances}
                 energyPoints={state.energyPoints} selectedPointId={state.selectedPointId}
@@ -114,12 +111,6 @@ export function App() {
         <LearnPanel sectionRef={learnSection} tab={learnTab} setTab={setLearnTab}
           distance={sphereDistance} setDistance={setSphereDistance} />
       </main>
-      <nav className="mobile-nav" aria-label="작업 영역">
-        <a href="#map" onClick={preserveSharedAddress}>지도</a>
-        <a href="#energy" onClick={preserveSharedAddress}>에너지·거리</a>
-        <a href="#comparison" onClick={preserveSharedAddress}>비교</a>
-        <a href="#learn" onClick={preserveSharedAddress}>설명</a>
-      </nav>
     </>
   );
 }

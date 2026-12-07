@@ -48,6 +48,7 @@ export function updateObservationMarker(record: ReturnType<typeof createObservat
   const accessibleName = `관찰점 ${pointNumber}, ${text}`;
   if (label.textContent !== text) label.textContent = text;
   button.dataset.selected = String(selected);
+  button.dataset.valid = String(Boolean(canonical));
   button.setAttribute('aria-label', accessibleName);
   button.setAttribute('aria-pressed', String(selected));
   button.title = selected ? `${accessibleName} · 드래그하여 이동` : accessibleName;

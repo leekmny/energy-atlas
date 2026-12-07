@@ -1,10 +1,12 @@
 import { useState } from 'react';
+import { ChevronDown, SlidersHorizontal } from 'lucide-react';
 import { displayEnergy, MAX_DECIMAL_EXPONENT, MAX_DISPLAY_DIGITS, MIN_DISPLAY_DIGITS, parseEnergy, UNITS, type EnergyUnit } from '../domain/energy';
 import type { AtlasState } from '../domain/state';
 
 export function Scientific({ value, unit }: { value: string; unit?: string }) {
   const parts = /^(.+)e([+-]?\d+)$/i.exec(value);
-  return <>{parts ? <>{parts[1]} × 10<sup>{parts[2]?.replace(/^\+/, '')}</sup></> : value}{unit && ` ${unit}`}</>;
+  return <>{parts ? <>{parts[1]}<span className="scientific-power"> × 10<sup>{parts[2]?.replace(/^\+/, '')}</sup></span></> : value}
+    {unit && <span className="scientific-unit"> {unit}</span>}</>;
 }
 
 function plainExponent(value: number) {
@@ -44,8 +46,8 @@ export function EnergyPanel({ state, evaluation, onChange }: Props) {
   }
 
   return (
-    <section className="panel energy-panel" aria-labelledby="energy-title">
-      <h2 id="energy-title">에너지 환산</h2>
+    <section className="panel atlas-panel energy-panel" aria-labelledby="energy-title">
+      <header className="atlas-panel-heading"><h2 id="energy-title">에너지 환산</h2></header>
       <div className="energy-fields">
         <div className="field">
           <label htmlFor="energy-input">에너지 값</label>
@@ -65,42 +67,44 @@ export function EnergyPanel({ state, evaluation, onChange }: Props) {
           </select>
         </div>
       </div>
-      <p id="energy-help" className="helper">소수와 과학적 표기를 사용할 수 있습니다. 예: 0.25, 2.5e12</p>
+      <p id="energy-help" className="helper energy-input-help">소수와 과학적 표기 <code>0.25</code>, <code>2.5e12</code></p>
       {evaluation.status !== 'available' &&
         <p id="energy-error" className="error-text" role="alert">{evaluation.message}</p>}
       {unsupportedConversion && <p className="error-text">선택 단위로 표시할 수 없어 입력 원문을 보여 줍니다. 원본 단위는 {originalEnergyUnit}입니다.</p>}
-      <button type="button" className="text-action" aria-expanded={exploring} onClick={() => setExploring((value) => !value)}>
-        {exploring ? '로그 슬라이더 접기' : '로그 슬라이더 열기'}
+      <button type="button" className="text-action atlas-inline-button energy-explorer" aria-expanded={exploring}
+        aria-controls="energy-range-guide" onClick={() => setExploring((value) => !value)}>
+        <SlidersHorizontal aria-hidden="true" />{exploring ? '로그 슬라이더 접기' : '로그 슬라이더 열기'}
       </button>
-      {exploring &&
-        <div className="range-guide">
+        <div className="range-guide" id="energy-range-guide" hidden={!exploring}>
           <label htmlFor="energy-range">로그 탐색 (J)</label>
           <input id="energy-range" type="range" min={min} max={max} step={1}
             value={log} disabled={!canonical} aria-valuetext={`10의 ${plainExponent(log)}승 J`}
             onChange={(event) => updateRaw(`1e${event.target.value}`, 'J')} />
           <div className="range-ends"><span>10<sup>{plainExponent(min)}</sup> J</span><span>10<sup>{plainExponent(max)}</sup> J</span></div>
           <p className="helper">슬라이더를 움직이면 10의 정수 거듭제곱으로 입력합니다.</p>
-        </div>}
+        </div>
       {canonical && <>
         <div className="primary-reading" aria-live="polite">
           <span className="reading-label">줄 환산값</span>
           <output aria-label="줄 환산값"><Scientific value={displayJoules === '—' ? canonical : displayJoules!} unit="J" /></output>
-          <strong><Scientific value={displayEnergy(canonical, unit, digits)} unit={unit} /></strong>
+          {unit !== 'J' && <strong><Scientific value={displayEnergy(canonical, unit, digits)} unit={unit} /></strong>}
         </div>
-        <dl className="unit-list">
+        <dl className="unit-list" aria-label="다른 단위로 환산한 값">
           {UNITS.filter((item) => item !== 'J' && item !== unit).map((item) => (
             <div key={item}><dt>{item}</dt><dd><Scientific value={displayEnergy(canonical, item, digits)} /></dd></div>
           ))}
         </dl>
         <details className="canonical">
-          <summary>입력 원문과 표시 정밀도</summary>
-          <label>원본 입력 ({originalEnergyUnit})<input readOnly value={rawEnergyInput} onFocus={(event) => event.target.select()} /></label>
-          <label>기준 에너지 (J)<input readOnly value={canonical} onFocus={(event) => event.target.select()} /></label>
-          <label>표시 유효숫자 <select value={digits}
-            onChange={(event) => onChange({ displayPreferences: { ...displayPreferences, significantDigits: Number(event.target.value) } })}>
-            {Array.from({ length: MAX_DISPLAY_DIGITS - MIN_DISPLAY_DIGITS + 1 }, (_, index) => index + MIN_DISPLAY_DIGITS)
-              .map((count) => <option key={count}>{count}</option>)}
-          </select></label>
+          <summary>입력 원문과 표시 정밀도<ChevronDown aria-hidden="true" /></summary>
+          <div className="energy-precision-fields">
+            <label>원본 입력 ({originalEnergyUnit})<input readOnly value={rawEnergyInput} onFocus={(event) => event.target.select()} /></label>
+            <label>기준 에너지 (J)<input readOnly value={canonical} onFocus={(event) => event.target.select()} /></label>
+            <label>표시 유효숫자 <select value={digits}
+              onChange={(event) => onChange({ displayPreferences: { ...displayPreferences, significantDigits: Number(event.target.value) } })}>
+              {Array.from({ length: MAX_DISPLAY_DIGITS - MIN_DISPLAY_DIGITS + 1 }, (_, index) => index + MIN_DISPLAY_DIGITS)
+                .map((count) => <option key={count}>{count}</option>)}
+            </select></label>
+          </div>
         </details>
       </>}
     </section>

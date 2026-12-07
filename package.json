@@ -16,6 +16,7 @@
   "dependencies": {
     "decimal.js": "^10.6.0",
     "geographiclib-geodesic": "^2.2.0",
+    "lucide-react": "^1.88.0",
     "maplibre-gl": "^6.21.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

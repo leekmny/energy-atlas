@@ -1,6 +1,37 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
+test('작업 영역 메뉴가 키보드 이동과 현재 위치를 표시', async ({ page }) => {
+  await page.goto('/');
+  const nav = page.getByRole('navigation', { name: '작업 영역' });
+  const mapLink = nav.getByRole('link', { name: '지도', exact: true });
+  await expect(mapLink).toHaveAttribute('aria-current', 'location');
+  const learnLink = nav.getByRole('link', { name: '설명', exact: true });
+  await learnLink.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#learn')).toBeFocused();
+  await expect(learnLink).toHaveAttribute('aria-current', 'location');
+  await mapLink.click();
+  await expect(page.locator('#map')).toBeFocused();
+  await expect(mapLink).toHaveAttribute('aria-current', 'location');
+});
+
+test('저장 메뉴에서 Tab으로 벗어나면 다음 조작을 가리지 않는다', async ({ page }) => {
+  await page.goto('/');
+  const toggle = page.getByRole('button', { name: '저장 및 공유' });
+  await toggle.focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: '공유 주소 만들기' }).focus();
+  await page.keyboard.press('Tab');
+  const next = page.getByRole('button', { name: '지도 출처' });
+  await expect(next).toBeFocused();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(await next.evaluate(button => {
+    const r = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  })).toBe(true);
+});
+
 test('큰 값, 단위 전환, 오류, JSON 왕복과 URL 공유', async ({ page, context }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -38,6 +69,7 @@ test('큰 값, 단위 전환, 오류, JSON 왕복과 URL 공유', async ({ page,
   const path = await download.path();
   expect(JSON.parse(await readFile(path, 'utf8')).canonicalEnergyJString).toBe('1e+309');
   await input.fill('4');
+  await page.getByRole('button', { name: '저장 및 공유' }).click();
   await page.getByLabel('JSON 상태 파일').setInputFiles({
     name: 'invalid.json',
     mimeType: 'application/json',
@@ -50,6 +82,7 @@ test('큰 값, 단위 전환, 오류, JSON 왕복과 URL 공유', async ({ page,
 
   await page.getByRole('button', { name: '이 브라우저에 저장' }).click();
   await input.fill('5');
+  await page.getByRole('button', { name: '저장 및 공유' }).click();
   await page.getByRole('button', { name: '브라우저에서 불러오기' }).click();
   await expect(input).toHaveValue('1e309');
   await page.getByRole('button', { name: '공유 주소 만들기' }).click();
@@ -64,6 +97,7 @@ test('큰 값, 단위 전환, 오류, JSON 왕복과 URL 공유', async ({ page,
     await expect(shared.getByLabel('에너지 값', { exact: true })).toHaveValue('1e309');
   }
   await input.fill('2e309');
+  await page.getByRole('button', { name: '저장 및 공유' }).click();
   await expect(page.getByLabel('공유 주소', { exact: true })).toHaveCount(0);
   expect(errors).toEqual([]);
 });

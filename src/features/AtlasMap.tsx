@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FeatureCollection, MultiLineString } from 'geojson';
+import { Globe2, LocateFixed, Map as MapIcon, MapPin, Minus, Plus, Scan, TriangleAlert } from 'lucide-react';
 import { Map as MapLibre, ScaleControl, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { circleCameraBounds, distanceCircle, MERCATOR_MAX_LATITUDE, type Anchor, type MapView } from '../domain/geometry';
 import type { EnergyPoint } from '../domain/state';
-import { BORDERS_LAYER, BORDERS_SOURCE, createMapStyle, DISPUTED_BORDERS_LAYER, DISTANCE_SOURCE, getRasterProvider, GRID_SOURCE, LAND_SOURCE, RASTER_LAYER, RASTER_SOURCE } from './mapProvider';
+import { BORDERS_LAYER, BORDERS_SOURCE, coordinateLabel, COUNTRY_LABEL_SOURCE, createMapStyle, DISPUTED_BORDERS_LAYER, DISTANCE_SOURCE, getRasterProvider, GRID_SOURCE, LAND_SOURCE, RASTER_LAYER, RASTER_SOURCE } from './mapProvider';
 import { createObservationMarker, updateObservationMarker } from './observationMarker';
 import './map.css';
 
@@ -51,6 +52,7 @@ export function AtlasMap({ anchor, distances, energyPoints, selectedPointId, sig
   const [landFailed, setLandFailed] = useState(false);
   const [rasterFailed, setRasterFailed] = useState(false);
   const [bordersFailed, setBordersFailed] = useState(false);
+  const [countryLabelsFailed, setCountryLabelsFailed] = useState(false);
   const [fitNotice, setFitNotice] = useState('');
 
   useEffect(() => {
@@ -119,6 +121,7 @@ export function AtlasMap({ anchor, distances, energyPoints, selectedPointId, sig
         updateMapState();
       }
       if (sourceId === BORDERS_SOURCE) setBordersFailed(true);
+      if (sourceId === COUNTRY_LABEL_SOURCE) setCountryLabelsFailed(true);
       if (sourceId === GRID_SOURCE || (!sourceId && error.error.message.includes('Worker failed to load'))) {
         workerReady = false;
         updateMapState();
@@ -255,42 +258,55 @@ export function AtlasMap({ anchor, distances, energyPoints, selectedPointId, sig
     if (instance) instance.jumpTo({ zoom: instance.getZoom() + delta });
   }
 
+  const notices = [
+    landFailed && (rasterFailed ? '지도 타일과 기본 지리 자료를 불러오지 못해 좌표 격자를 표시합니다.' : '기본 지리 자료를 불러오지 못해 좌표 격자를 표시합니다.'),
+    rasterFailed && !landFailed && '지도 타일을 불러오지 못해 기본 지도를 표시합니다.',
+    bordersFailed && showBorders && '국경선 자료를 불러오지 못했습니다.',
+    countryLabelsFailed && '국가·지역 이름을 불러오지 못했습니다.',
+    hasSelectedPoint && fitNotice,
+    hasSelectedPoint && Math.abs(latitude) > MERCATOR_MAX_LATITUDE && '지도에서 이 기준점의 위도를 표시할 수 없습니다.',
+  ].filter((message): message is string => typeof message === 'string' && message !== '');
+
   return (
     <div className="atlas-map" data-map-state={mapState} data-ring-count={circleData.legend.length} data-ring-segments={circleData.collection.features.reduce((total, feature) => total + feature.geometry.coordinates.length, 0)}>
-      <div ref={host} className="atlas-map__surface" />
-      <div className="atlas-map__projection" role="group" aria-label="지도 보기">
-        <button type="button" aria-pressed={view === 'globe'} onClick={() => onViewChange('globe')}>지구본</button>
-        <button type="button" aria-pressed={view === 'mercator'} onClick={() => onViewChange('mercator')}>2D 지도</button>
+      <div className="atlas-map__frame">
+        <div ref={host} className="atlas-map__surface" />
+        <div className="atlas-map__projection" role="group" aria-label="지도 보기">
+          <button type="button" aria-pressed={view === 'globe'} onClick={() => onViewChange('globe')}><Globe2 aria-hidden="true" />지구본</button>
+          <button type="button" aria-pressed={view === 'mercator'} onClick={() => onViewChange('mercator')}><MapIcon aria-hidden="true" />2D 지도</button>
+        </div>
+        <div className="atlas-map__tools" role="group" aria-label="지도 조작">
+          <button type="button" disabled={mapState !== 'ready'} onClick={() => zoomBy(1)} aria-label="확대" title="확대"><Plus aria-hidden="true" /></button>
+          <button type="button" disabled={mapState !== 'ready'} onClick={() => zoomBy(-1)} aria-label="축소" title="축소"><Minus aria-hidden="true" /></button>
+          <button type="button" disabled={mapState !== 'ready' || selectedPointId === null} onClick={() => map.current?.jumpTo({ center: mapCenter(anchor), zoom: INITIAL_ZOOM, bearing: 0, pitch: 0 })} aria-label="기준점으로 이동" title="기준점으로 이동"><LocateFixed aria-hidden="true" /></button>
+          <button type="button" disabled={mapState !== 'ready' || circleData.legend.length === 0} onClick={fitCircles} aria-label="거리 원에 맞춤" title="거리 원에 맞춤"><Scan aria-hidden="true" /></button>
+        </div>
+        {mapState === 'loading' && <div className="atlas-map__fallback" role="status">지도를 불러오는 중입니다.</div>}
+        {mapState === 'unsupported' && <div className="atlas-map__fallback" role="status"><strong>지도를 표시할 수 없습니다.</strong><span>거리 패널의 좌표와 숫자 비교를 사용할 수 있습니다.</span></div>}
+        {mapState === 'ready' && (
+          <>
+            <div className="atlas-map__notices" role="status">{notices.map((message) => (
+              <span key={message}><TriangleAlert aria-hidden="true" />{message}</span>
+            ))}</div>
+            {!!circleData.legend.length && <div className="atlas-map__legend" role="group" aria-label="거리 원 범례">
+              <span>직접 지정한 거리 비교 원</span>
+              <ul>{circleData.legend.map((entry) => <li key={entry.id}><i aria-hidden="true" style={{ color: entry.color }} />{entry.distance} km</li>)}</ul>
+            </div>}
+          </>
+        )}
       </div>
-      <div className="atlas-map__tools" role="group" aria-label="지도 조작">
-        <button type="button" disabled={mapState !== 'ready'} onClick={() => zoomBy(1)} aria-label="확대" title="확대">+</button>
-        <button type="button" disabled={mapState !== 'ready'} onClick={() => zoomBy(-1)} aria-label="축소" title="축소">−</button>
-        <button type="button" disabled={mapState !== 'ready' || selectedPointId === null} onClick={() => map.current?.jumpTo({ center: mapCenter(anchor), zoom: INITIAL_ZOOM, bearing: 0, pitch: 0 })} aria-label="기준점으로 이동" title="기준점으로 이동">⌖</button>
-        <button type="button" disabled={mapState !== 'ready' || circleData.legend.length === 0} onClick={fitCircles} aria-label="거리 원에 맞춤" title="거리 원에 맞춤">⛶</button>
-      </div>
-      {mapState === 'loading' && <div className="atlas-map__fallback" role="status">지도를 불러오는 중입니다.</div>}
-      {mapState === 'unsupported' && <div className="atlas-map__fallback" role="status"><strong>지도를 표시할 수 없습니다.</strong><span>거리 패널의 좌표와 숫자 비교를 사용할 수 있습니다.</span></div>}
-      {mapState === 'ready' && (
-        <>
-          <div className="atlas-map__notices" role="status">
-            {landFailed && <span>{rasterFailed ? '지도 타일과 기본 지리 자료를 불러오지 못해 좌표 격자를 표시합니다.' : '기본 지리 자료를 불러오지 못해 좌표 격자를 표시합니다.'}</span>}
-            {rasterFailed && !landFailed && <span>지도 타일을 불러오지 못해 기본 지도를 표시합니다.</span>}
-            {bordersFailed && showBorders && <span>국경선 자료를 불러오지 못했습니다.</span>}
-            {selectedPointId !== null && fitNotice && <span>{fitNotice}</span>}
-            {selectedPointId !== null && Math.abs(anchor.latitude) > MERCATOR_MAX_LATITUDE && <span>지도에서 이 기준점의 위도를 표시할 수 없습니다.</span>}
-          </div>
-          {!!circleData.legend.length && <div className="atlas-map__legend" aria-label="거리 원 범례">
-            <span>직접 지정한 거리 비교 원</span>
-            <ul>{circleData.legend.map((entry) => <li key={entry.id}><i aria-hidden="true" style={{ color: entry.color }} />{entry.distance} km</li>)}</ul>
-          </div>}
-        </>
-      )}
-      <div className="atlas-map__credits">
-        <a href="https://www.naturalearthdata.com/about/terms-of-use/">Made with Natural Earth</a>
-        {rasterProvider && !rasterFailed && (rasterProvider.attributionUrl
-          ? <a href={rasterProvider.attributionUrl}>{rasterProvider.attribution}</a>
-          : <span>{rasterProvider.attribution}</span>)}
-      </div>
+      <footer className="atlas-map__footer">
+        <div className="atlas-map__coordinates">
+          <MapPin aria-hidden="true" />
+          {hasSelectedPoint ? <><span>기준점</span><b>{coordinateLabel(Number(latitude.toFixed(2)), 'N', 'S')}&ensp;{coordinateLabel(Number(longitude.toFixed(2)), 'E', 'W')}</b></> : <span>기준점 없음</span>}
+        </div>
+        <div className="atlas-map__credits">
+          <a href="https://www.naturalearthdata.com/about/terms-of-use/">Made with Natural Earth</a>
+          {rasterProvider && !rasterFailed && (rasterProvider.attributionUrl
+            ? <a href={rasterProvider.attributionUrl}>{rasterProvider.attribution}</a>
+            : <span>{rasterProvider.attribution}</span>)}
+        </div>
+      </footer>
     </div>
   );
 }

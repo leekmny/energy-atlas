@@ -27,9 +27,15 @@ const sourceLinks = {
   decimal: 'https://mikemcl.github.io/decimal.js/',
   naturalEarth: 'https://www.naturalearthdata.com/about/terms-of-use/',
   boundaries: 'https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_110m_admin_0_boundary_lines_land.geojson',
+  countryNames: 'https://www.naturalearthdata.com/downloads/110m-cultural-vectors/110m-admin-0-countries/',
 };
 
 const format = new Intl.NumberFormat('ko-KR', { maximumSignificantDigits: 8 });
+const spherePresets = [
+  { label: '0 km', value: '0' },
+  { label: '반구', value: String(Math.PI * EARTH_RADIUS_KM / 2) },
+  { label: '구 전체', value: String(Math.PI * EARTH_RADIUS_KM) },
+];
 
 export function LearnPanel({ tab, setTab, distance, setDistance, sectionRef }: {
   tab: LearnTab;
@@ -55,8 +61,8 @@ export function LearnPanel({ tab, setTab, distance, setDistance, sectionRef }: {
   }
 
   return (
-    <section className="panel learn-panel" id="learn" aria-labelledby="learn-title" tabIndex={-1} ref={sectionRef}>
-      <h2 id="learn-title">계산과 해석</h2>
+    <section className="panel atlas-panel learn-panel" id="learn" aria-labelledby="learn-title" tabIndex={-1} ref={sectionRef}>
+      <header className="atlas-panel-heading"><h2 id="learn-title">계산과 해석</h2></header>
       <div role="tablist" aria-label="계산과 해석 주제" className="learn-tabs">
         {tabIds.map((item, index) => <button type="button" role="tab" key={item} id={`learn-tab-${item}`}
           tabIndex={item === tab ? 0 : -1} aria-selected={item === tab} aria-controls={`learn-panel-${item}`}
@@ -64,32 +70,42 @@ export function LearnPanel({ tab, setTab, distance, setDistance, sectionRef }: {
       </div>
       {tabIds.map((item) => <div key={item} role="tabpanel" id={`learn-panel-${item}`}
         aria-labelledby={`learn-tab-${item}`} hidden={tab !== item} tabIndex={0} className="learn-content">
-        {item === 'units' && <>
-          <h3>TNT 환산 에너지</h3>
-          <p>1 t TNT는 4.184 × 10<sup>9</sup> J로 환산합니다. kt, Mt, Gt, Tt는 단계마다 1,000배씩 커집니다.</p>
-          <p>에너지 비율은 두 에너지의 총량을 비교합니다. 에너지가 같아도 방출되는 매질과 조건에 따라 관찰되는 현상은 달라집니다.</p>
-          <p>차트의 값은 log₁₀(E / 1 J)입니다. 예를 들어 1 J는 0, 0.1 J는 −1에 표시됩니다.</p>
-          <a href={sourceLinks.nist}>NIST SP 811 부록 B.8</a>
-        </>}
+        {item === 'units' && <div className="learn-unit-sheet">
+          <div className="learn-copy">
+            <h3>TNT 환산 에너지</h3>
+            <p>kt, Mt, Gt, Tt는 단계마다 1,000배씩 커집니다. 에너지 비율은 두 에너지의 총량을 비교합니다.</p>
+            <p>에너지가 같아도 방출되는 매질과 조건에 따라 관찰되는 현상은 달라집니다.</p>
+            <p>로그 축에서 1 J는 0, 0.1 J는 −1에 표시됩니다.</p>
+          </div>
+          <div className="learn-unit-equation">
+            <p className="formula">1 t TNT = 4.184 × 10<sup>9</sup> J</p>
+            <a href={sourceLinks.nist}>NIST SP 811 부록 B.8</a>
+          </div>
+        </div>}
         {item === 'geometry' && <>
           <h3>구면 원판의 면적</h3>
           <p>반지름 {EARTH_RADIUS_KM} km인 구에서 중심점으로부터 표면 거리 s 이내인 면적을 구합니다. 지도 거리 원에는 WGS84 타원체를 사용합니다.</p>
-          <div className="sphere-controls">
-            <label>구면 표면 거리 (km)<input type="number" min="0" step="any" value={distance}
-              aria-invalid={sphere.status === 'unsupported'} aria-describedby="sphere-result"
-              onChange={(event) => setDistance(event.target.value)} /></label>
-            <button type="button" onClick={() => setDistance('0')}>0 km</button>
-            <button type="button" onClick={() => setDistance(String(Math.PI * EARTH_RADIUS_KM / 2))}>반구</button>
-            <button type="button" onClick={() => setDistance(String(Math.PI * EARTH_RADIUS_KM))}>구 전체</button>
+          <div className="sphere-workbench">
+            <div className="sphere-controls">
+              <label>구면 표면 거리 (km)<input type="number" min="0" step="any" value={distance}
+                aria-invalid={sphere.status === 'unsupported'} aria-describedby="sphere-result"
+                onChange={(event) => setDistance(event.target.value)} /></label>
+              <div className="sphere-presets" role="group" aria-label="구면 거리 예시">
+                {spherePresets.map(({ label, value }) => <button type="button" key={label}
+                  aria-pressed={distance === value} onClick={() => setDistance(value)}>{label}</button>)}
+              </div>
+            </div>
+            <div className="sphere-reading">
+              <div id="sphere-result" aria-live="polite" className="sphere-result">
+                {sphere.status === 'illustrative' ? <>
+                  <strong>{format.format(sphere.areaKm2)} km²</strong>
+                  <span>구 전체 면적의 {format.format(sphere.share * 100)}%</span>
+                  <span>중심각 {format.format(sphere.theta)} rad</span>
+                </> : <p className="error-text">{sphere.message}</p>}
+              </div>
+              {sphere.status === 'illustrative' && <progress aria-label="구 전체 면적에서 차지하는 비율" max="1" value={sphere.share} />}
+            </div>
           </div>
-          <div id="sphere-result" aria-live="polite" className="sphere-result">
-            {sphere.status === 'illustrative' ? <>
-              <strong>{format.format(sphere.areaKm2)} km²</strong>
-              <span>구 전체 면적의 {format.format(sphere.share * 100)}%</span>
-              <span>중심각 {format.format(sphere.theta)} rad</span>
-            </> : <p className="error-text">{sphere.message}</p>}
-          </div>
-          {sphere.status === 'illustrative' && <progress aria-label="구 전체 면적에서 차지하는 비율" max="1" value={sphere.share} />}
           <p className="formula">θ = s / R　　A = 4πR² sin²(θ/2)</p>
           <p>범위는 0 ≤ s ≤ πR입니다. <a href={sourceLinks.sphere}>MathWorld의 구면 마개 공식</a></p>
         </>}
@@ -100,16 +116,35 @@ export function LearnPanel({ tab, setTab, distance, setDistance, sectionRef }: {
             <div className={`concept concept-${effect.key}`} aria-hidden="true"><i /><i /><i /></div>
             <h4>{effect.title}</h4><p>{effect.text}</p>
           </article>)}</div>
-          <p><a href={sourceLinks.cdc}>미국 CDC 핵폭발 FAQ</a> · <a href={sourceLinks.osha}>미국 OSHA 방사선 비상 대응 개요</a></p>
+          <ul className="learn-links" aria-label="관련 출처">
+            <li><a href={sourceLinks.cdc}>미국 CDC 핵폭발 FAQ</a></li>
+            <li><a href={sourceLinks.osha}>미국 OSHA 방사선 비상 대응 개요</a></li>
+          </ul>
         </>}
         {item === 'sources' && <>
           <h3>계산 근거와 적용 범위</h3>
-          <ul className="source-list">
-            <li>에너지는 J 단위의 십진 문자열로 저장합니다. 입력 길이와 지수에 기술적 범위가 있고, 표시에는 선택한 유효숫자를 적용합니다. <a href={sourceLinks.decimal}>Decimal.js 문서</a></li>
-            <li>지도 원은 WGS84 측지선의 표본점으로 그립니다. 표시가 어려운 거리는 구면 기하 탭에서 비교할 수 있습니다. <a href={sourceLinks.geographiclib}>GeographicLib 예제</a></li>
-            <li>기본 지도는 Natural Earth의 1억 1천만분의 1 세계 지도 자료를 사용합니다. 확대하면 해안선과 국경의 세부 모양이 생략된 것을 볼 수 있습니다. 실선은 국제 경계, 점선은 자료가 분쟁·통제선 등으로 분류한 경계입니다. <a href={sourceLinks.boundaries}>육상 경계 원본 데이터</a> · <a href={sourceLinks.naturalEarth}>Natural Earth 사용 조건</a></li>
-            <li>지도에는 사용자가 입력한 거리를 표시합니다. 영향 탭은 각 현상의 성격을 정성적으로 다룹니다.</li>
-          </ul>
+          <div className="learn-source-grid">
+            <article>
+              <h4>기본 지도</h4>
+              <p>Natural Earth의 1억 1천만분의 1 세계 지도 자료는 해안선과 국경의 세부 모양을 단순화합니다. 실선은 국제 경계이며, 점선은 자료가 분쟁·통제선 등으로 분류한 경계입니다.</p>
+              <ul className="learn-links" aria-label="기본 지도 출처">
+                <li><a href={sourceLinks.boundaries}>육상 경계 원본 데이터</a></li>
+                <li><a href={sourceLinks.countryNames}>국가·지역 이름 자료</a></li>
+                <li><a href={sourceLinks.naturalEarth}>Natural Earth 사용 조건</a></li>
+              </ul>
+            </article>
+            <article>
+              <h4>거리 계산</h4>
+              <p>직접 입력한 거리만 WGS84 표본점의 경계로 그립니다. 지도에서 표시하기 어려운 거리는 구면 기하 탭에서 비교할 수 있습니다.</p>
+              <a href={sourceLinks.geographiclib}>GeographicLib 예제</a>
+            </article>
+            <article>
+              <h4>에너지 표시</h4>
+              <p>에너지는 J 단위의 십진 문자열로 저장합니다. 입력 길이와 지수에는 기술적 범위가 있으며 표시에는 선택한 유효숫자를 적용합니다.</p>
+              <a href={sourceLinks.decimal}>Decimal.js 문서</a>
+            </article>
+          </div>
+          <p>영향 탭은 각 현상의 성격을 정성적으로 다룹니다.</p>
         </>}
       </div>)}
     </section>

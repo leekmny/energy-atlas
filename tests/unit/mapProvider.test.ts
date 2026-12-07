@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import type { FeatureCollection, LineString, MultiLineString } from 'geojson';
+import type { FeatureCollection, LineString, MultiLineString, Point } from 'geojson';
 import { describe, expect, it } from 'vitest';
 import { createMapStyle } from '../../src/features/mapProvider';
 
@@ -38,5 +38,32 @@ describe('Natural Earth 국경선', () => {
     expect(border).toBeGreaterThan(layers.indexOf('external-basemap'));
     expect(disputedBorder).toBeGreaterThan(border);
     expect(disputedBorder).toBeLessThan(layers.indexOf('distance-halo'));
+  });
+});
+
+describe('Natural Earth 국가 이름', () => {
+  it('한국어 이름과 원본 위치·표시 축척을 보존한다', () => {
+    const url = new URL('../../public/data/country-labels.geojson', import.meta.url);
+    type Label = { name: string; rank: number; minZoom: number; maxZoom: number };
+    const data: FeatureCollection<Point, Label> = JSON.parse(readFileSync(url, 'utf8'));
+    expect(data.type).toBe('FeatureCollection');
+    expect(data.features).toHaveLength(177);
+    expect(new Set(data.features.map(({ id }) => id)).size).toBe(177);
+    expect(data.features.every(({ geometry, properties: label }) =>
+      geometry.type === 'Point' && geometry.coordinates.length === 2 &&
+      Math.abs(geometry.coordinates[0] ?? Infinity) <= 180 && Math.abs(geometry.coordinates[1] ?? Infinity) <= 90 &&
+      !!label.name && Number.isInteger(label.rank) && Number.isFinite(label.minZoom) && label.minZoom <= label.maxZoom)).toBe(true);
+
+    const find = (id: string) => data.features.find((feature) => feature.id === id);
+    expect(find('KOR')).toMatchObject({ properties: { name: '대한민국', rank: 2, minZoom: 2.5, maxZoom: 7 }, geometry: { coordinates: [128.129504, 36.384924] } });
+    expect(find('JPN')?.properties.name).toBe('일본');
+    expect(find('CHN')?.properties.name).toBe('중화인민공화국');
+  });
+
+  it('로컬 파일과 글꼴로 이름을 표시한다', () => {
+    const style = createMapStyle('globe', 'https://example.test/atlas/data/land.geojson', null);
+    expect(style.sources['natural-earth-country-labels']).toMatchObject({ type: 'geojson', data: 'https://example.test/atlas/data/country-labels.geojson' });
+    expect(style.layers.find(({ id }) => id === 'country-labels')).toMatchObject({ type: 'symbol', source: 'natural-earth-country-labels' });
+    expect(style.glyphs).toBeUndefined();
   });
 });

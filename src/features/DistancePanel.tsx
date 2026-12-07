@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import { LocateFixed, Plus, X } from 'lucide-react';
 import { distanceCircle } from '../domain/geometry';
 import { MAX_DISTANCES, MAX_ENERGY_POINTS, type AtlasState, type ObservationAnchor } from '../domain/state';
 import { entryId } from './entryId';
@@ -45,24 +46,26 @@ export function DistancePanel({ state, onChange, onGeometry, onPlacePoint }: Pro
   }
 
   return (
-    <section className="panel distance-panel" aria-labelledby="distance-title">
-      <div className="section-heading">
+    <section className="panel atlas-panel distance-panel" aria-labelledby="distance-title">
+      <header className="section-heading atlas-panel-heading">
         <div><h2 id="distance-title">거리 비교</h2><p>직접 지정한 거리 비교 원</p></div>
-        <button type="button" disabled={distances.length >= MAX_DISTANCES} onClick={() =>
+        <button type="button" className="atlas-inline-button" disabled={distances.length >= MAX_DISTANCES} onClick={() =>
           onChange({ manualReferenceDistances: [...distances, {
             id: entryId(), raw: '1000', color: colors[distances.length % colors.length]!, visible: true,
-          }] })}>＋ 거리 추가</button>
-      </div>
+          }] })}><Plus aria-hidden="true" />거리 추가</button>
+      </header>
       <form onSubmit={applyCoordinates}>
         <fieldset className="coordinates">
-          <legend>관찰 기준점</legend>
+          <legend><LocateFixed aria-hidden="true" />관찰 기준점</legend>
           <label>위도<input type="number" min="-90" max="90" step="any" required value={coordinates.latitude}
             onChange={(event) => { setDraft({ ...coordinates, latitude: event.target.value, source: anchor }); setError(''); }} /></label>
           <label>경도<input type="number" min="-180" max="180" step="any" required value={coordinates.longitude}
             onChange={(event) => { setDraft({ ...coordinates, longitude: event.target.value, source: anchor }); setError(''); }} /></label>
           <div className="coordinate-actions">
             <button type="submit" disabled={!state.selectedPointId}>좌표 적용</button>
-            <button type="submit" value="add" disabled={state.energyPoints.length >= MAX_ENERGY_POINTS}>새 지점 추가</button>
+            <button type="submit" value="add" className="atlas-inline-button" disabled={state.energyPoints.length >= MAX_ENERGY_POINTS}>
+              <Plus aria-hidden="true" />새 지점 추가
+            </button>
           </div>
           {error && draft?.source === anchor && <p className="error-text" role="alert">{error}</p>}
         </fieldset>
@@ -71,8 +74,8 @@ export function DistancePanel({ state, onChange, onGeometry, onPlacePoint }: Pro
       <ul className="distance-list" aria-label="직접 지정한 거리 비교 원">
         {distances.map((entry, index) => {
           const result = results[index];
-          const errorId = `distance-${entry.id}-status`;
-          return <li key={entry.id}>
+          const errorId = `distance-status-${index}`;
+          return <li key={entry.id} className="distance-row">
             <div className="distance-fields">
               <input type="checkbox" aria-label={`거리 ${index + 1} 지도에 표시`} checked={entry.visible}
                 onChange={(event) => updateDistance(entry.id, { visible: event.target.checked })} />
@@ -85,11 +88,16 @@ export function DistancePanel({ state, onChange, onGeometry, onPlacePoint }: Pro
                   onChange={(event) => updateDistance(entry.id, { raw: event.target.value })} />
                 <span aria-hidden="true">km</span>
               </label>
-              <button type="button" className="icon-button" aria-label={`거리 ${index + 1} 삭제`}
-                onClick={() => onChange({ manualReferenceDistances: distances.filter((item) => item.id !== entry.id) })}>×</button>
+              <button type="button" className="icon-button atlas-icon-button" aria-label={`거리 ${index + 1} 삭제`}
+                onClick={() => onChange({ manualReferenceDistances: distances.filter((item) => item.id !== entry.id) })}>
+                <X aria-hidden="true" />
+              </button>
             </div>
             {result?.status === 'available'
-              ? state.selectedPointId && <p id={errorId} className="helper distance-detail">WGS84 표본 면적 ≈ {areaFormatter.format(result.areaKm2)} km²{!entry.visible && ' · 지도에서 숨김'}</p>
+              ? state.selectedPointId && <div id={errorId} className="helper distance-detail distance-measure">
+                <span>WGS84 표본 면적</span><strong>≈ {areaFormatter.format(result.areaKm2)} km²</strong>
+                {!entry.visible && <span>지도에서 숨김</span>}
+              </div>
               : <div id={errorId} className="distance-detail distance-error">
                 <span>{result?.message}</span>
                 {result?.distanceKm !== undefined && <button type="button" className="text-action"

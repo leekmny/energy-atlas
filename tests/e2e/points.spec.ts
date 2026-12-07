@@ -41,6 +41,7 @@ test('지점별 에너지 수정, 연속 배치, 선택 지우기와 전체 지�
   await page.getByRole('button', { name: '이 브라우저에 저장' }).click();
   await page.getByRole('button', { name: '전체 지우기' }).click();
   await expect(markers).toHaveCount(0);
+  await page.getByRole('button', { name: '저장 및 공유' }).click();
   await page.getByRole('button', { name: '브라우저에서 불러오기' }).click();
   await expect(markers).toHaveCount(3);
   await expect(markers.nth(1)).toHaveAttribute('data-selected', 'true');
