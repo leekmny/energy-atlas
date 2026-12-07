@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { displayEnergy, energyLog, energyRatio, parseEnergy, type EnergyUnit } from '../../src/domain/energy';
+
+describe('TNT 에너지 환산', () => {
+  it.each<{ raw: string; unit: EnergyUnit; joules: string }>([
+    { raw: '1', unit: 't TNT', joules: '4.184e+9' },
+    { raw: '1', unit: 'Gt', joules: '4.184e+18' },
+    { raw: '1000', unit: 'Mt', joules: '4.184e+18' },
+    { raw: '1000000', unit: 'kt', joules: '4.184e+18' },
+    { raw: '1e6', unit: 'kt', joules: '4.184e+18' },
+    { raw: '4.184e18', unit: 'J', joules: '4.184e+18' },
+    { raw: '1', unit: 'Tt', joules: '4.184e+21' },
+    { raw: '0.25', unit: 't TNT', joules: '1.046e+9' },
+    { raw: '2.5e12', unit: 'J', joules: '2.5e+12' },
+    { raw: '1e309', unit: 'J', joules: '1e+309' },
+    { raw: '1e-400', unit: 'J', joules: '1e-400' },
+  ])('$raw $unit → $joules J', ({ raw, unit, joules }) => {
+    expect(parseEnergy(raw, unit)).toEqual({ status: 'available', canonical: joules });
+  });
+
+  it('허용된 입력 길이에서 512자리 정수의 환산 결과를 자르지 않는다', () => {
+    const raw = '9'.repeat(512);
+    const coefficient = (BigInt(raw) * 4184n).toString();
+    const canonical = `${coefficient[0]}.${coefficient.slice(1)}e+${coefficient.length + 5}`;
+    expect(parseEnergy(raw, 't TNT')).toEqual({ status: 'available', canonical });
+  });
+
+  it.each([
+    ['', '입력'], ['0', '0'], ['-1', '음수'], ['NaN', 'NaN'], ['Infinity', 'Infinity'],
+    ['1e+', '지수'], ['1,2,3', '쉼표'],
+  ])('잘못된 입력 %j의 이유를 안내한다', (raw, reason) => {
+    expect(parseEnergy(raw || '', 'J')).toEqual({
+      status: 'invalid-input', message: expect.stringContaining(reason || ''),
+    });
+  });
+
+  it.each<{ raw: string; unit: EnergyUnit }>([
+    { raw: '1e9000000000000001', unit: 'J' },
+    { raw: '1e-9000000000000001', unit: 'J' },
+    { raw: '1e9000000000000000', unit: 'Tt' },
+    { raw: '1'.repeat(513), unit: 'J' },
+  ])('표현할 수 없는 입력을 수치 오류로 구분한다', ({ raw, unit }) => {
+    expect(parseEnergy(raw, unit)).toMatchObject({ status: 'numerical-error' });
+  });
+});
+
+describe('에너지 표시와 비교', () => {
+  it('무한소수 환산의 표시를 8자리로 반올림한다', () => {
+    expect(displayEnergy('1e+0', 't TNT')).toBe('2.3900574e-10');
+    expect(displayEnergy('1e+0', 'J')).toBe('1');
+  });
+
+  it('에너지 비를 큰 지수와 함께 표시한다', () => {
+    expect(energyRatio('4.184e+18', '4.184e+15')).toBe('1000');
+    expect(energyRatio('1e+309', '1e-400')).toBe('1e+709');
+    expect(energyRatio('1e+9000000000000000', '1e-3')).toBeNull();
+  });
+
+  it('스케일링 전에 전체 에너지를 Number로 바꾸지 않고 로그 좌표를 얻는다', () => {
+    expect(energyLog('1e+309')).toBe(309);
+    expect(energyLog('1e-400')).toBe(-400);
+    expect(energyLog('4.184e+18')).toBeCloseTo(18.621591675859218, 12);
+  });
+});
