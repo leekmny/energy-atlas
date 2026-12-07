@@ -37,6 +37,42 @@
 .energy-panel .energy-fields :is(input, select) { min-height: 43px; }
 .energy-panel .energy-fields input { font-size: 1.16rem; }
 .energy-panel .energy-fields select { font-variant-numeric: tabular-nums; font-weight: 650; }
+.energy-panel .energy-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.34rem;
+  margin-top: 0.52rem;
+}
+.energy-panel .energy-preset-chip {
+  min-height: 30px;
+  padding: 0.22rem 0.54rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--field);
+  color: var(--soft);
+  font-family: var(--number);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.energy-panel .energy-preset-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.energy-panel .energy-preset-chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.energy-panel .energy-actions { display: grid; gap: 0.42rem; margin-top: 0.55rem; }
+.energy-panel .energy-apply-button {
+  width: 100%;
+  min-height: 40px;
+  transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1), background-color 140ms ease-out;
+}
+.energy-panel .energy-apply-button:active:not(:disabled) { transform: scale(0.97); }
+.energy-panel .energy-input-help { margin-top: 0; }
+.energy-panel .energy-apply-status { color: var(--accent); margin-top: 0.38rem; font-weight: 560; }
 .energy-input-help code { font-family: var(--number); color: var(--soft); }
 .energy-panel .energy-explorer { margin-block: 0.25rem 0.15rem; padding-inline: 0.12rem; }
 .energy-panel .range-guide { margin: 0.28rem 0 0.75rem; padding: 0.65rem 0.7rem; background: var(--field); }
@@ -44,22 +80,21 @@
 .energy-panel .range-ends span:last-child { text-align: end; }
 .energy-panel .primary-reading {
   position: relative;
-  margin-top: 0.3rem;
+  margin-top: 0.36rem;
   min-width: 0;
-  gap: 0.26rem;
-  padding: 0.78rem 0.83rem;
-  border: 1px solid var(--line);
-  border-left: 2px solid var(--accent);
+  gap: 0.24rem;
+  padding: 0.8rem 0.88rem;
+  border: 1px solid var(--line-strong);
   border-radius: var(--control-radius);
   background: var(--panel-readout);
 }
 .energy-panel .reading-label { color: var(--muted); font-size: 0.77rem; }
 .energy-panel .primary-reading output {
   color: var(--ink);
-  font-size: clamp(1.38rem, 2.15vw, 2rem);
-  font-weight: 650;
-  line-height: 1.38;
-  letter-spacing: -0.065em;
+  font-size: clamp(1.36rem, 2.05vw, 1.92rem);
+  font-weight: 680;
+  line-height: 1.35;
+  letter-spacing: -0.025em;
 }
 .energy-panel .primary-reading output .scientific-unit { color: var(--accent); }
 .energy-panel .primary-reading strong { color: var(--soft); font-size: 0.87rem; }

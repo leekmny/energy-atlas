@@ -84,3 +84,84 @@ test('국경선 자료 장애 중에도 선택 지점과 에너지 환산을 사
   await expect(page.getByRole('link', { name: '육상 경계 원본 데이터' })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('에너지 단위 변경 시 지도에 바로 반영되고 적용 버튼으로 지점 반영 및 추가가 동작', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/');
+  const map = page.locator('.atlas-map');
+  await expect(map).toHaveAttribute('data-map-state', 'ready');
+  const selectedMarker = map.locator('.atlas-map__marker[data-selected="true"]');
+  const selectedLabel = selectedMarker.locator('.atlas-map__point-label');
+  const input = page.getByLabel('에너지 값', { exact: true });
+  const unit = page.getByLabel('에너지 단위', { exact: true });
+  const applyButton = page.getByRole('button', { name: '지도에 적용', exact: true });
+
+  await expect(input).toHaveValue('1');
+  await expect(selectedLabel).toHaveText('1 Gt');
+  const gtScale = Number(await selectedMarker.getAttribute('data-energy-scale'));
+  expect(gtScale).toBeGreaterThan(0);
+
+  await unit.selectOption('Tt');
+  await expect(input).toHaveValue('1');
+  await expect(selectedLabel).toHaveText('1 Tt');
+  await expect(page.getByLabel('줄 환산값').locator('sup')).toHaveText('21');
+  const ttScale = Number(await selectedMarker.getAttribute('data-energy-scale'));
+  expect(ttScale).toBeGreaterThan(gtScale);
+
+  await applyButton.click();
+  await expect(page.getByRole('status').filter({ hasText: '선택한 관찰점에 1 Tt를 적용했습니다.' })).toBeVisible();
+
+  await page.getByRole('button', { name: '전체 지우기' }).click();
+  await expect(map.locator('.atlas-map__marker')).toHaveCount(0);
+  await input.fill('5');
+  await unit.selectOption('Mt');
+  await expect(input).toHaveValue('5');
+  await applyButton.click();
+  await expect(map.locator('.atlas-map__marker')).toHaveCount(1);
+  await expect(selectedLabel).toHaveText('5 Mt');
+  await expect(page.getByRole('status').filter({ hasText: '현재 기준점에 새 관찰점을 추가하고 5 Mt를 적용했습니다.' })).toBeVisible();
+
+  await input.fill('NaN');
+  await expect(applyButton).toBeDisabled();
+  await expect(selectedMarker).toHaveAttribute('data-energy-scale', '0');
+  expect(errors).toEqual([]);
+});
+
+test('여러 지점의 범위 표시 유지, 프리셋, 화이트 테마와 배경 지도 전환이 동작', async ({ page, isMobile }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/');
+  const map = page.locator('.atlas-map');
+  await expect(map).toHaveAttribute('data-map-state', 'ready');
+  await expect(map).toHaveAttribute('data-persistent-rings', '3');
+
+  await page.getByRole('button', { name: '50 Mt', exact: true }).click();
+  await expect(page.getByLabel('에너지 값', { exact: true })).toHaveValue('50');
+  await expect(page.getByLabel('에너지 단위', { exact: true })).toHaveValue('Mt');
+  await expect(map.locator('.atlas-map__marker[data-selected="true"] .atlas-map__point-label')).toHaveText('50 Mt');
+
+  const canvas = map.locator('canvas').first();
+  const bounds = await canvas.boundingBox();
+  if (!bounds) throw new Error('지도 캔버스가 없습니다.');
+  const position = { x: Math.floor(bounds.width * 0.28), y: Math.floor(bounds.height * 0.42) };
+  if (isMobile) await canvas.tap({ position });
+  else await canvas.click({ position });
+
+  await expect(map.locator('.atlas-map__marker')).toHaveCount(2);
+  await expect(map).toHaveAttribute('data-persistent-rings', '6');
+  await expect(map.locator('.atlas-map__marker[data-selected="false"] .atlas-map__point-label')).toBeVisible();
+
+  await page.getByRole('button', { name: '화이트 테마로 전환' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(map).toHaveAttribute('data-map-theme', 'light');
+
+  await page.getByRole('button', { name: '위성', exact: true }).click();
+  await expect(map).toHaveAttribute('data-map-basemap', 'satellite');
+  await page.getByRole('button', { name: '벡터', exact: true }).click();
+  await expect(map).toHaveAttribute('data-map-basemap', 'minimal');
+
+  await page.getByRole('button', { name: '다크 테마로 전환' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  expect(errors).toEqual([]);
+});

@@ -12,7 +12,16 @@ export const RASTER_SOURCE = 'external-tiles';
 export const RASTER_LAYER = 'external-basemap';
 export const DISTANCE_SOURCE = 'manual-distance-circles';
 
-type RasterProvider = { tileUrl: string; attribution: string; attributionUrl?: string };
+export type AtlasTheme = 'dark' | 'light';
+export type MapBasemap = 'detailed' | 'satellite' | 'minimal';
+
+export type RasterProvider = {
+  tileUrl: string;
+  tiles?: string[];
+  attribution: string;
+  attributionUrl?: string;
+  kind?: 'custom' | 'detailed' | 'satellite';
+};
 
 function isAllowedUrl(raw: string) {
   try {
@@ -28,19 +37,78 @@ export function getRasterProvider(): RasterProvider | null {
   const attribution = import.meta.env.VITE_MAP_TILE_ATTRIBUTION?.trim();
   const attributionUrl = import.meta.env.VITE_MAP_TILE_ATTRIBUTION_URL?.trim();
   if (!tileUrl || !attribution || !isAllowedUrl(tileUrl) || !['{z}', '{x}', '{y}'].every((part) => tileUrl.includes(part))) return null;
-  return { tileUrl, attribution, attributionUrl: attributionUrl && isAllowedUrl(attributionUrl) ? attributionUrl : undefined };
+  return {
+    tileUrl,
+    attribution,
+    attributionUrl: attributionUrl && isAllowedUrl(attributionUrl) ? attributionUrl : undefined,
+    kind: 'custom',
+  };
 }
 
-const colors = {
-  space: '#07101b',
-  ocean: '#0b1b2b',
-  land: '#2b4356',
-  shoreline: '#86a4b8',
-  grid: '#7296ae',
-  gridLabel: '#b1ccdf',
-  countryLabel: '#e1ecf4',
-  boundary: '#b5cad7',
-  circleFallback: '#65e9d5',
+export function resolveBasemapProvider(
+  basemap: MapBasemap,
+  theme: AtlasTheme,
+  customRaster: RasterProvider | null,
+): RasterProvider | null {
+  if (basemap === 'minimal') return null;
+  if (customRaster) return customRaster;
+  if (basemap === 'satellite') {
+    return {
+      tileUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      attribution: 'Tiles © Esri',
+      attributionUrl: 'https://www.esri.com/',
+      kind: 'satellite',
+    };
+  }
+  const canvasLayer = theme === 'light' ? 'World_Light_Gray_Base' : 'World_Dark_Gray_Base';
+  const tileUrl = `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/${canvasLayer}/MapServer/tile/{z}/{y}/{x}`;
+  return {
+    tileUrl,
+    attribution: 'Tiles © Esri — Esri, HERE, Garmin, OpenStreetMap contributors',
+    attributionUrl: 'https://www.esri.com/',
+    kind: 'detailed',
+  };
+}
+
+const palettes: Record<AtlasTheme, {
+  space: string;
+  horizon: string;
+  ocean: string;
+  land: string;
+  shoreline: string;
+  grid: string;
+  gridLabel: string;
+  countryLabel: string;
+  countryHalo: string;
+  boundary: string;
+  circleFallback: string;
+}> = {
+  dark: {
+    space: '#04080f',
+    horizon: '#174463',
+    ocean: '#081320',
+    land: '#1c2d3d',
+    shoreline: '#5f87a3',
+    grid: '#4f7a96',
+    gridLabel: '#8fb4ce',
+    countryLabel: '#dceaf6',
+    countryHalo: '#07111d',
+    boundary: '#7da2ba',
+    circleFallback: '#38e8c6',
+  },
+  light: {
+    space: '#dbe6f2',
+    horizon: '#f7fbff',
+    ocean: '#d7e5f2',
+    land: '#f3f6f9',
+    shoreline: '#647c93',
+    grid: '#647b91',
+    gridLabel: '#3b5268',
+    countryLabel: '#0f172a',
+    countryHalo: '#f8fafc',
+    boundary: '#475569',
+    circleFallback: '#0d9488',
+  },
 };
 
 export function coordinateLabel(degrees: number, positiveHemisphere: string, negativeHemisphere: string): string {
@@ -71,11 +139,6 @@ function graticule(): FeatureCollection<LineString> {
 
 const grid = graticule();
 const internationalBoundary = 'International boundary (verify)';
-const boundaryPaint: LineLayerSpecification['paint'] = {
-  'line-color': colors.boundary,
-  'line-opacity': 0.65,
-  'line-width': ['interpolate', ['linear'], ['zoom'], 0, 0.55, 3.5, 0.85, 8, 1.25, 12, 1.65],
-};
 
 const gridLabelLayout: SymbolLayerSpecification['layout'] = {
   'symbol-placement': 'line',
@@ -88,15 +151,34 @@ const gridLabelLayout: SymbolLayerSpecification['layout'] = {
   'text-padding': 12,
 };
 
-const gridLabelPaint: SymbolLayerSpecification['paint'] = {
-  'text-color': colors.gridLabel,
-  'text-opacity': 0.9,
-  'text-halo-color': colors.ocean,
-  'text-halo-width': 1.4,
-};
-
-export function createMapStyle(view: MapView, landUrl: string, raster: RasterProvider | null): StyleSpecification {
+export function createMapStyle(
+  view: MapView,
+  landUrl: string,
+  raster: RasterProvider | null,
+  options?: { theme?: AtlasTheme },
+): StyleSpecification {
+  const theme = options?.theme ?? 'dark';
+  const colors = palettes[theme];
   const empty: FeatureCollection<MultiLineString> = { type: 'FeatureCollection', features: [] };
+  const isSatellite = raster?.kind === 'satellite';
+  const labelColor = isSatellite ? '#f1f5f9' : colors.countryLabel;
+  const labelHalo = isSatellite ? '#07111d' : colors.countryHalo;
+  const gridColor = isSatellite ? '#9ec5df' : colors.grid;
+  const boundaryColor = isSatellite ? '#d4e6f5' : colors.boundary;
+
+  const boundaryPaint: LineLayerSpecification['paint'] = {
+    'line-color': boundaryColor,
+    'line-opacity': raster ? 0.56 : 0.72,
+    'line-width': ['interpolate', ['linear'], ['zoom'], 0, 0.55, 3.5, 0.9, 8, 1.3, 12, 1.7],
+  };
+
+  const gridLabelPaint: SymbolLayerSpecification['paint'] = {
+    'text-color': isSatellite ? '#d5e7f5' : colors.gridLabel,
+    'text-opacity': raster ? 0.78 : 0.9,
+    'text-halo-color': labelHalo,
+    'text-halo-width': 1.5,
+  };
+
   const style: StyleSpecification = {
     version: 8,
     projection: { type: view },
@@ -107,13 +189,19 @@ export function createMapStyle(view: MapView, landUrl: string, raster: RasterPro
       [GRID_SOURCE]: { type: 'geojson', data: grid },
       [DISTANCE_SOURCE]: { type: 'geojson', data: empty, tolerance: 0, maxzoom: 16 },
     },
-    sky: { 'sky-color': colors.space, 'horizon-color': colors.ocean, 'fog-color': colors.ocean, 'fog-ground-blend': 0 },
+    sky: {
+      'sky-color': colors.space,
+      'horizon-color': colors.horizon,
+      'fog-color': colors.ocean,
+      'fog-ground-blend': 0,
+      'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, theme === 'dark' ? 0.85 : 0.65, 5, 0],
+    },
     layers: [
       { id: 'ocean', type: 'background', paint: { 'background-color': colors.ocean } },
       { id: 'land-fill', type: 'fill', source: LAND_SOURCE, paint: { 'fill-color': colors.land } },
       { id: 'shoreline', type: 'line', source: LAND_SOURCE, paint: { 'line-color': colors.shoreline, 'line-opacity': 0.74, 'line-width': ['interpolate', ['linear'], ['zoom'], 0, 0.6, 5, 1, 12, 1.25] } },
-      { id: GRID_SOURCE, type: 'line', source: GRID_SOURCE, filter: ['!', ['get', 'fine']], paint: { 'line-color': colors.grid, 'line-opacity': ['case', ['get', 'major'], 0.39, 0.25], 'line-width': 0.75 } },
-      { id: 'coordinate-grid-detail', type: 'line', source: GRID_SOURCE, minzoom: 4.5, filter: ['get', 'fine'], paint: { 'line-color': colors.grid, 'line-opacity': 0.15, 'line-width': 0.75 } },
+      { id: GRID_SOURCE, type: 'line', source: GRID_SOURCE, filter: ['!', ['get', 'fine']], paint: { 'line-color': gridColor, 'line-opacity': ['case', ['get', 'major'], raster ? 0.28 : 0.4, raster ? 0.16 : 0.25], 'line-width': 0.75 } },
+      { id: 'coordinate-grid-detail', type: 'line', source: GRID_SOURCE, minzoom: 4.5, filter: ['get', 'fine'], paint: { 'line-color': gridColor, 'line-opacity': raster ? 0.1 : 0.16, 'line-width': 0.75 } },
       {
         id: BORDERS_LAYER, type: 'line', source: BORDERS_SOURCE,
         filter: ['==', ['get', 'boundaryClass'], internationalBoundary],
@@ -133,31 +221,53 @@ export function createMapStyle(view: MapView, landUrl: string, raster: RasterPro
           'symbol-sort-key': ['get', 'rank'],
           'text-field': ['get', 'name'],
           'text-font': ['Pretendard Variable', 'Malgun Gothic', 'Apple SD Gothic Neo', 'sans-serif'],
-          'text-size': ['interpolate', ['linear'], ['zoom'], 0, 10, 3.5, 14, 8, 15],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 0, 10, 3.5, 13.5, 8, 15],
           'text-variable-anchor': ['left', 'right', 'bottom', 'top'],
           'text-radial-offset': 0.5,
           'text-max-width': 12,
           'text-padding': 4,
         },
-        paint: { 'text-color': colors.countryLabel, 'text-halo-color': colors.ocean, 'text-halo-width': 1.5 },
+        paint: { 'text-color': labelColor, 'text-halo-color': labelHalo, 'text-halo-width': 1.6 },
       },
       {
         id: 'distance-halo', type: 'line', source: DISTANCE_SOURCE,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': ['coalesce', ['get', 'color'], colors.circleFallback], 'line-opacity': 0.13, 'line-width': 4, 'line-blur': 1.5 },
+        paint: {
+          'line-color': ['coalesce', ['get', 'color'], colors.circleFallback],
+          'line-opacity': ['case', ['==', ['get', 'selected'], false], 0.14, 0.24],
+          'line-width': ['case', ['==', ['get', 'selected'], false], 4.5, 6],
+          'line-blur': 2,
+        },
       },
       {
         id: 'distance-outline', type: 'line', source: DISTANCE_SOURCE,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': ['coalesce', ['get', 'color'], colors.circleFallback], 'line-opacity': 0.94, 'line-width': 1.6 },
+        paint: {
+          'line-color': ['coalesce', ['get', 'color'], colors.circleFallback],
+          'line-opacity': ['case', ['==', ['get', 'selected'], false], 0.64, 0.96],
+          'line-width': ['case', ['==', ['get', 'selected'], false], 1.45, 2],
+        },
       },
     ],
   };
+
   if (raster) {
-    style.sources[RASTER_SOURCE] = { type: 'raster', tiles: [raster.tileUrl], tileSize: 256, maxzoom: 19 };
+    style.sources[RASTER_SOURCE] = {
+      type: 'raster',
+      tiles: raster.tiles ?? [raster.tileUrl],
+      tileSize: 256,
+      maxzoom: 19,
+    };
+    const rasterPaint = raster.kind === 'detailed'
+      ? { 'raster-opacity': 0.94, 'raster-fade-duration': 120 }
+      : raster.kind === 'satellite'
+        ? { 'raster-opacity': 0.96, 'raster-saturation': -0.15, 'raster-contrast': 0.06, 'raster-fade-duration': 120 }
+        : { 'raster-opacity': 0.72, 'raster-saturation': -0.5, 'raster-brightness-max': 0.78, 'raster-fade-duration': 0 };
     style.layers.splice(3, 0, {
-      id: RASTER_LAYER, type: 'raster', source: RASTER_SOURCE,
-      paint: { 'raster-opacity': 0.68, 'raster-saturation': -0.6, 'raster-brightness-max': 0.74, 'raster-fade-duration': 0 },
+      id: RASTER_LAYER,
+      type: 'raster',
+      source: RASTER_SOURCE,
+      paint: rasterPaint,
     });
   }
   return style;

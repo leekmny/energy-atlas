@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { displayEnergy, energyLog, energyRatio, parseEnergy, type EnergyUnit } from '../../src/domain/energy';
+import {
+  displayEnergy, energyLog, energyRatio, energyVisualScale,
+  MAX_ENERGY_VISUAL_SCALE, MIN_ENERGY_VISUAL_SCALE, parseEnergy, type EnergyUnit,
+} from '../../src/domain/energy';
 
 describe('TNT 에너지 환산', () => {
   it.each<{ raw: string; unit: EnergyUnit; joules: string }>([
@@ -60,5 +63,26 @@ describe('에너지 표시와 비교', () => {
     expect(energyLog('1e+309')).toBe(309);
     expect(energyLog('1e-400')).toBe(-400);
     expect(energyLog('4.184e+18')).toBeCloseTo(18.621591675859218, 12);
+  });
+
+  it('상대 에너지 시각 크기는 단위가 커질수록 단조 증가하고 극단값에서도 유한 범위를 유지한다', () => {
+    expect(energyVisualScale(null)).toBeNull();
+    const ladder = (['J', 't TNT', 'kt', 'Mt', 'Gt', 'Tt'] as const).map((unit) => {
+      const parsed = parseEnergy('1', unit);
+      if (parsed.status !== 'available') throw new Error(`unexpected status for ${unit}`);
+      return energyVisualScale(parsed.canonical)!;
+    });
+    for (let index = 1; index < ladder.length; index += 1) {
+      expect(ladder[index]).toBeGreaterThan(ladder[index - 1]!);
+    }
+    const tiny = energyVisualScale('1e-400')!;
+    const huge = energyVisualScale('1e+309')!;
+    const maxExp = energyVisualScale('1e+9000000000000000')!;
+    expect(tiny).toBeGreaterThanOrEqual(MIN_ENERGY_VISUAL_SCALE);
+    expect(tiny).toBeLessThan(ladder[0]!);
+    expect(huge).toBeLessThanOrEqual(MAX_ENERGY_VISUAL_SCALE);
+    expect(huge).toBeGreaterThan(ladder.at(-1)!);
+    expect(Number.isFinite(maxExp)).toBe(true);
+    expect(maxExp).toBeLessThanOrEqual(MAX_ENERGY_VISUAL_SCALE);
   });
 });

@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ChevronDown, SlidersHorizontal } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import { ChevronDown, MapPin, SlidersHorizontal } from 'lucide-react';
 import { displayEnergy, MAX_DECIMAL_EXPONENT, MAX_DISPLAY_DIGITS, MIN_DISPLAY_DIGITS, parseEnergy, UNITS, type EnergyUnit } from '../domain/energy';
 import type { AtlasState } from '../domain/state';
 
@@ -13,14 +13,24 @@ function plainExponent(value: number) {
   return value.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 0 });
 }
 
+const ENERGY_PRESETS: ReadonlyArray<{ label: string; raw: string; unit: EnergyUnit; title: string }> = [
+  { label: '15 kt', raw: '15', unit: 'kt', title: '15 kt (6.276 × 10¹³ J)' },
+  { label: '1 Mt', raw: '1', unit: 'Mt', title: '1 Mt (4.184 × 10¹⁵ J)' },
+  { label: '50 Mt', raw: '50', unit: 'Mt', title: '50 Mt (2.092 × 10¹⁷ J)' },
+  { label: '1 Gt', raw: '1', unit: 'Gt', title: '1 Gt (4.184 × 10¹⁸ J)' },
+  { label: '100 Tt', raw: '100', unit: 'Tt', title: '100 Tt (4.184 × 10²³ J, 대규모 소행성 충돌급)' },
+];
+
 interface Props {
   state: AtlasState;
   evaluation: ReturnType<typeof parseEnergy>;
   onChange: (changes: Partial<AtlasState>) => void;
+  onApplyToMap: () => void;
 }
 
-export function EnergyPanel({ state, evaluation, onChange }: Props) {
+export function EnergyPanel({ state, evaluation, onChange, onApplyToMap }: Props) {
   const [exploring, setExploring] = useState(false);
+  const [appliedNotice, setAppliedNotice] = useState<{ canonical: string; unit: EnergyUnit; text: string } | null>(null);
   const { selectedEnergyUnit: unit, rawEnergyInput, originalEnergyUnit, displayPreferences } = state;
   const canonical = evaluation.status === 'available' ? evaluation.canonical : null;
   const digits = displayPreferences.significantDigits;
@@ -34,9 +44,13 @@ export function EnergyPanel({ state, evaluation, onChange }: Props) {
   const min = outsideGuide ? Math.max(-MAX_DECIMAL_EXPONENT, log - 12) : 0;
   const max = outsideGuide ? Math.min(MAX_DECIMAL_EXPONENT, log + 12) : 24;
   const displayJoules = canonical ? displayEnergy(canonical, 'J', digits) : null;
+  const visibleNotice = appliedNotice && appliedNotice.canonical === canonical && appliedNotice.unit === unit
+    ? appliedNotice.text
+    : '';
 
   function updateRaw(raw: string, original: EnergyUnit, selected = unit) {
     const next = parseEnergy(raw, original);
+    setAppliedNotice(null);
     onChange({
       rawEnergyInput: raw,
       originalEnergyUnit: original,
@@ -45,29 +59,72 @@ export function EnergyPanel({ state, evaluation, onChange }: Props) {
     });
   }
 
+  function applyCurrentEnergy(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canonical) return;
+    const shown = displayEnergy(canonical, unit, digits);
+    const reading = shown && shown !== '—' ? `${shown} ${unit}` : `${canonical} J`;
+    const creating = state.selectedPointId === null;
+    onApplyToMap();
+    setAppliedNotice({
+      canonical,
+      unit,
+      text: creating
+        ? `현재 기준점에 새 관찰점을 추가하고 ${reading}를 적용했습니다.`
+        : `선택한 관찰점에 ${reading}를 적용했습니다.`,
+    });
+  }
+
   return (
     <section className="panel atlas-panel energy-panel" aria-labelledby="energy-title">
       <header className="atlas-panel-heading"><h2 id="energy-title">에너지 환산</h2></header>
-      <div className="energy-fields">
-        <div className="field">
-          <label htmlFor="energy-input">에너지 값</label>
-          <input id="energy-input" type="text" autoComplete="off" spellCheck={false}
-            aria-describedby={canonical ? 'energy-help' : 'energy-help energy-error'}
-            aria-invalid={!canonical} value={inputValue}
-            onChange={(event) => updateRaw(event.target.value, unit)} />
+      <form className="energy-form" onSubmit={applyCurrentEnergy}>
+        <div className="energy-fields">
+          <div className="field">
+            <label htmlFor="energy-input">에너지 값</label>
+            <input id="energy-input" type="text" autoComplete="off" spellCheck={false}
+              aria-describedby={canonical ? 'energy-help' : 'energy-help energy-error'}
+              aria-invalid={!canonical} value={inputValue}
+              onChange={(event) => updateRaw(event.target.value, unit)} />
+          </div>
+          <div className="field">
+            <label htmlFor="energy-unit">에너지 단위</label>
+            <select id="energy-unit" value={unit} onChange={(event) => {
+              const selected = event.target.value as EnergyUnit;
+              updateRaw(inputValue, selected, selected);
+            }}>
+              {UNITS.map((item) => <option key={item}>{item}</option>)}
+            </select>
+          </div>
         </div>
-        <div className="field">
-          <label htmlFor="energy-unit">에너지 단위</label>
-          <select id="energy-unit" value={unit} onChange={(event) => {
-            const selected = event.target.value as EnergyUnit;
-            if (canonical) onChange({ selectedEnergyUnit: selected });
-            else updateRaw(rawEnergyInput, selected, selected);
-          }}>
-            {UNITS.map((item) => <option key={item}>{item}</option>)}
-          </select>
+        <div className="energy-presets" role="group" aria-label="에너지 규모 프리셋">
+          {ENERGY_PRESETS.map((preset) => {
+            const active = inputValue.trim() === preset.raw && unit === preset.unit;
+            return (
+              <button
+                key={preset.label}
+                type="button"
+                className="energy-preset-chip"
+                title={preset.title}
+                aria-pressed={active}
+                onClick={() => {
+                  updateRaw(preset.raw, preset.unit, preset.unit);
+                  onApplyToMap();
+                }}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
         </div>
-      </div>
-      <p id="energy-help" className="helper energy-input-help">소수와 과학적 표기 <code>0.25</code>, <code>2.5e12</code></p>
+        <div className="energy-actions">
+          <button type="submit" className="accent-button atlas-inline-button energy-apply-button" disabled={!canonical}>
+            <MapPin aria-hidden="true" />지도에 적용
+          </button>
+          <p id="energy-help" className="helper energy-input-help">소수와 과학적 표기 <code>0.25</code>, <code>2.5e12</code> · 단위 변경 시 지도에 바로 반영</p>
+        </div>
+      </form>
+      {visibleNotice && <p className="helper energy-apply-status" role="status">{visibleNotice}</p>}
       {evaluation.status !== 'available' &&
         <p id="energy-error" className="error-text" role="alert">{evaluation.message}</p>}
       {unsupportedConversion && <p className="error-text">선택 단위로 표시할 수 없어 입력 원문을 보여 줍니다. 원본 단위는 {originalEnergyUnit}입니다.</p>}

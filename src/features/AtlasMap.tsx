@@ -1,13 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FeatureCollection, MultiLineString } from 'geojson';
-import { Globe2, LocateFixed, Map as MapIcon, MapPin, Minus, Plus, Scan, TriangleAlert } from 'lucide-react';
+import { Compass, Globe2, Layers, LocateFixed, Map as MapIcon, MapPin, Minus, Plus, Satellite, Scan, TriangleAlert } from 'lucide-react';
 import { Map as MapLibre, ScaleControl, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { circleCameraBounds, distanceCircle, MERCATOR_MAX_LATITUDE, type Anchor, type MapView } from '../domain/geometry';
 import type { EnergyPoint } from '../domain/state';
-import { BORDERS_LAYER, BORDERS_SOURCE, coordinateLabel, COUNTRY_LABEL_SOURCE, createMapStyle, DISPUTED_BORDERS_LAYER, DISTANCE_SOURCE, getRasterProvider, GRID_SOURCE, LAND_SOURCE, RASTER_LAYER, RASTER_SOURCE } from './mapProvider';
-import { createObservationMarker, updateObservationMarker } from './observationMarker';
+import {
+  BORDERS_LAYER, BORDERS_SOURCE, coordinateLabel, COUNTRY_LABEL_SOURCE, createMapStyle, DISPUTED_BORDERS_LAYER,
+  DISTANCE_SOURCE, getRasterProvider, GRID_SOURCE, LAND_SOURCE, RASTER_LAYER, RASTER_SOURCE, resolveBasemapProvider,
+  type AtlasTheme, type MapBasemap,
+} from './mapProvider';
+import { acknowledgeObservationMarker, createObservationMarker, updateObservationMarker } from './observationMarker';
 import './map.css';
 
 type ManualDistance = { id: string; raw: string; color: string; visible: boolean };
@@ -19,15 +23,19 @@ type AtlasMapProps = {
   selectedPointId: string | null;
   significantDigits: number;
   view: MapView;
+  theme?: AtlasTheme;
+  basemap?: MapBasemap;
   showBorders?: boolean;
+  applyToken?: number;
   onAnchorChange: (anchor: Anchor) => void;
   onPlacePoint: (anchor: Anchor) => void;
   onSelectPoint: (id: string) => void;
   onViewChange: (view: MapView) => void;
+  onBasemapChange?: (basemap: MapBasemap) => void;
 };
 
 const INITIAL_ZOOM = 3.55;
-const rasterProvider = getRasterProvider();
+const customRasterProvider = getRasterProvider();
 const formatKm = new Intl.NumberFormat('ko-KR', { maximumSignificantDigits: 6 });
 setWorkerUrl(workerUrl);
 
@@ -39,15 +47,22 @@ function sameAnchor(a: Anchor, b: Anchor) {
   return a.latitude === b.latitude && a.longitude === b.longitude;
 }
 
-export function AtlasMap({ anchor, distances, energyPoints, selectedPointId, significantDigits, view, showBorders = true, onAnchorChange, onPlacePoint, onSelectPoint, onViewChange }: AtlasMapProps) {
+export function AtlasMap({
+  anchor, distances, energyPoints, selectedPointId, significantDigits, view,
+  theme = 'dark', basemap = 'detailed', showBorders = true, applyToken = 0,
+  onAnchorChange, onPlacePoint, onSelectPoint, onViewChange, onBasemapChange,
+}: AtlasMapProps) {
   const { latitude, longitude } = anchor;
   const hasSelectedPoint = selectedPointId !== null;
+  const activeRaster = useMemo(() => resolveBasemapProvider(basemap, theme, customRasterProvider), [basemap, theme]);
+  const styleKey = `${theme}:${basemap}`;
   const host = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre>(null);
   const markers = useRef(new Map<string, ReturnType<typeof createObservationMarker>>());
   const previousPointIds = useRef<Set<string> | null>(null);
+  const lastAppliedToken = useRef(0);
+  const appliedStyleKey = useRef(styleKey);
   const localSelection = useRef<{ anchor: Anchor } | { id: string } | null>(null);
-  const latest = useRef({ anchor, view, showBorders, selectedPointId, onAnchorChange, onPlacePoint, onSelectPoint });
   const [mapState, setMapState] = useState<'loading' | 'ready' | 'unsupported'>('loading');
   const [landFailed, setLandFailed] = useState(false);
   const [rasterFailed, setRasterFailed] = useState(false);
@@ -55,9 +70,46 @@ export function AtlasMap({ anchor, distances, energyPoints, selectedPointId, sig
   const [countryLabelsFailed, setCountryLabelsFailed] = useState(false);
   const [fitNotice, setFitNotice] = useState('');
 
+  const circleData = useMemo(() => {
+    const collection: FeatureCollection<MultiLineString, { color: string; selected: boolean }> = { type: 'FeatureCollection', features: [] };
+    const selectedGeometries: MultiLineString[] = [];
+    const legend: { id: string; color: string; distance: string }[] = [];
+    if (energyPoints.length === 0) return { collection, selectedGeometries, legend };
+
+    const seenLegend = new Set<string>();
+    for (const point of energyPoints) {
+      const isSelected = point.id === selectedPointId;
+      for (const entry of distances) {
+        if (!entry.visible) continue;
+        const circle = distanceCircle(point.anchor, entry.raw, view);
+        if (circle.status !== 'available') continue;
+        collection.features.push({
+          type: 'Feature',
+          id: `${point.id}-${entry.id}`,
+          properties: { color: entry.color, selected: isSelected },
+          geometry: circle.boundary,
+        });
+        if (isSelected) selectedGeometries.push(circle.boundary);
+        if (!seenLegend.has(entry.id)) {
+          seenLegend.add(entry.id);
+          legend.push({ id: entry.id, color: entry.color, distance: formatKm.format(circle.distanceKm) });
+        }
+      }
+    }
+    return { collection, selectedGeometries, legend };
+  }, [energyPoints, selectedPointId, distances, view]);
+
+  const latest = useRef({
+    anchor, view, theme, activeRaster, showBorders, selectedPointId,
+    circleCollection: circleData.collection, onAnchorChange, onPlacePoint, onSelectPoint,
+  });
+
   useEffect(() => {
-    latest.current = { anchor, view, showBorders, selectedPointId, onAnchorChange, onPlacePoint, onSelectPoint };
-  }, [anchor, view, showBorders, selectedPointId, onAnchorChange, onPlacePoint, onSelectPoint]);
+    latest.current = {
+      anchor, view, theme, activeRaster, showBorders, selectedPointId,
+      circleCollection: circleData.collection, onAnchorChange, onPlacePoint, onSelectPoint,
+    };
+  }, [anchor, view, theme, activeRaster, showBorders, selectedPointId, circleData.collection, onAnchorChange, onPlacePoint, onSelectPoint]);
 
   useEffect(() => {
     if (!host.current) return;
@@ -68,7 +120,7 @@ export function AtlasMap({ anchor, distances, energyPoints, selectedPointId, sig
       const landUrl = new URL(`${import.meta.env.BASE_URL}data/land.geojson`, window.location.href).href;
       instance = new MapLibre({
         container: host.current,
-        style: createMapStyle(starting.view, landUrl, rasterProvider),
+        style: createMapStyle(starting.view, landUrl, starting.activeRaster, { theme: starting.theme }),
         center: mapCenter(starting.anchor),
         zoom: INITIAL_ZOOM,
         minZoom: 0,
@@ -135,8 +187,12 @@ export function AtlasMap({ anchor, distances, energyPoints, selectedPointId, sig
       }
     });
     instance.on('style.load', () => {
-      if (rasterUnavailable && instance.getLayer(RASTER_LAYER)) instance.setLayoutProperty(RASTER_LAYER, 'visibility', 'none');
+      rasterUnavailable = false;
+      if (instance.getProjection()?.type !== latest.current.view) {
+        instance.setProjection({ type: latest.current.view });
+      }
       setBoundaryVisibility(instance, latest.current.showBorders);
+      instance.getSource<GeoJSONSource>(DISTANCE_SOURCE)?.setData(latest.current.circleCollection);
     });
     instance.on('webglcontextlost', () => { webglReady = false; updateMapState(); });
     instance.on('webglcontextrestored', () => { webglReady = true; updateMapState(); });
@@ -167,19 +223,14 @@ export function AtlasMap({ anchor, distances, energyPoints, selectedPointId, sig
     };
   }, []);
 
-  const circleData = useMemo(() => {
-    const collection: FeatureCollection<MultiLineString, { color: string }> = { type: 'FeatureCollection', features: [] };
-    const legend: { id: string; color: string; distance: string }[] = [];
-    if (!hasSelectedPoint) return { collection, legend };
-    for (const entry of distances) {
-      if (!entry.visible) continue;
-      const circle = distanceCircle({ latitude, longitude }, entry.raw, view);
-      if (circle.status !== 'available') continue;
-      collection.features.push({ type: 'Feature', id: entry.id, properties: { color: entry.color }, geometry: circle.boundary });
-      legend.push({ id: entry.id, color: entry.color, distance: formatKm.format(circle.distanceKm) });
-    }
-    return { collection, legend };
-  }, [latitude, longitude, distances, hasSelectedPoint, view]);
+  useEffect(() => {
+    const instance = map.current;
+    if (!instance || appliedStyleKey.current === styleKey) return;
+    appliedStyleKey.current = styleKey;
+    setRasterFailed(false);
+    const landUrl = new URL(`${import.meta.env.BASE_URL}data/land.geojson`, window.location.href).href;
+    instance.setStyle(createMapStyle(view, landUrl, activeRaster, { theme }));
+  }, [styleKey, view, activeRaster, theme]);
 
   useEffect(() => {
     const instance = map.current;
@@ -203,8 +254,7 @@ export function AtlasMap({ anchor, distances, energyPoints, selectedPointId, sig
       let record = markers.current.get(point.id);
       if (!record) {
         const id = point.id;
-        const acknowledge = selected && previousPointIds.current !== null && !previousPointIds.current.has(id)
-          && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const acknowledge = selected && previousPointIds.current !== null && !previousPointIds.current.has(id);
         record = createObservationMarker(point, acknowledge, () => {
           if (id === latest.current.selectedPointId) return;
           localSelection.current = { id };
@@ -233,6 +283,17 @@ export function AtlasMap({ anchor, distances, energyPoints, selectedPointId, sig
 
   useEffect(() => {
     const instance = map.current;
+    if (!applyToken || applyToken === lastAppliedToken.current || mapState !== 'ready' || !instance || selectedPointId === null) return;
+    lastAppliedToken.current = applyToken;
+    if (Math.abs(latitude) <= MERCATOR_MAX_LATITUDE) {
+      instance.jumpTo({ center: mapCenter({ latitude, longitude }) });
+    }
+    const record = markers.current.get(selectedPointId);
+    if (record) acknowledgeObservationMarker(record);
+  }, [applyToken, latitude, longitude, mapState, selectedPointId]);
+
+  useEffect(() => {
+    const instance = map.current;
     if (mapState !== 'ready' || !instance) return;
     if (instance.getProjection()?.type !== view) instance.setProjection({ type: view });
     setBoundaryVisibility(instance, showBorders);
@@ -244,7 +305,10 @@ export function AtlasMap({ anchor, distances, energyPoints, selectedPointId, sig
 
   function fitCircles() {
     const instance = map.current;
-    const bounds = circleCameraBounds(anchor, circleData.collection.features.map((feature) => feature.geometry));
+    const geometries = circleData.selectedGeometries.length > 0
+      ? circleData.selectedGeometries
+      : circleData.collection.features.map((feature) => feature.geometry);
+    const bounds = circleCameraBounds(anchor, geometries);
     if (!bounds || !instance) {
       setFitNotice('현재 거리 원을 한 화면에 맞추기 어렵습니다. 지도를 직접 움직여 보세요.');
       return;
@@ -268,12 +332,29 @@ export function AtlasMap({ anchor, distances, energyPoints, selectedPointId, sig
   ].filter((message): message is string => typeof message === 'string' && message !== '');
 
   return (
-    <div className="atlas-map" data-map-state={mapState} data-ring-count={circleData.legend.length} data-ring-segments={circleData.collection.features.reduce((total, feature) => total + feature.geometry.coordinates.length, 0)}>
+    <div
+      className="atlas-map"
+      data-map-state={mapState}
+      data-map-theme={theme}
+      data-map-basemap={basemap}
+      data-ring-count={circleData.legend.length}
+      data-persistent-rings={circleData.collection.features.length}
+      data-ring-segments={circleData.collection.features.reduce((total, feature) => total + feature.geometry.coordinates.length, 0)}
+    >
       <div className="atlas-map__frame">
         <div ref={host} className="atlas-map__surface" />
-        <div className="atlas-map__projection" role="group" aria-label="지도 보기">
-          <button type="button" aria-pressed={view === 'globe'} onClick={() => onViewChange('globe')}><Globe2 aria-hidden="true" />지구본</button>
-          <button type="button" aria-pressed={view === 'mercator'} onClick={() => onViewChange('mercator')}><MapIcon aria-hidden="true" />2D 지도</button>
+        <div className="atlas-map__hud-top">
+          <div className="atlas-map__projection" role="group" aria-label="지도 보기">
+            <button type="button" aria-pressed={view === 'globe'} onClick={() => onViewChange('globe')}><Globe2 aria-hidden="true" />지구본</button>
+            <button type="button" aria-pressed={view === 'mercator'} onClick={() => onViewChange('mercator')}><MapIcon aria-hidden="true" />2D 지도</button>
+          </div>
+          {onBasemapChange && !customRasterProvider && (
+            <div className="atlas-map__basemap" role="group" aria-label="배경 지도 스타일">
+              <button type="button" aria-pressed={basemap === 'detailed'} onClick={() => onBasemapChange('detailed')}><Layers aria-hidden="true" />상세</button>
+              <button type="button" aria-pressed={basemap === 'satellite'} onClick={() => onBasemapChange('satellite')}><Satellite aria-hidden="true" />위성</button>
+              <button type="button" aria-pressed={basemap === 'minimal'} onClick={() => onBasemapChange('minimal')}><Compass aria-hidden="true" />벡터</button>
+            </div>
+          )}
         </div>
         <div className="atlas-map__tools" role="group" aria-label="지도 조작">
           <button type="button" disabled={mapState !== 'ready'} onClick={() => zoomBy(1)} aria-label="확대" title="확대"><Plus aria-hidden="true" /></button>
@@ -288,9 +369,12 @@ export function AtlasMap({ anchor, distances, energyPoints, selectedPointId, sig
             <div className="atlas-map__notices" role="status">{notices.map((message) => (
               <span key={message}><TriangleAlert aria-hidden="true" />{message}</span>
             ))}</div>
-            {!!circleData.legend.length && <div className="atlas-map__legend" role="group" aria-label="거리 원 범례">
-              <span>직접 지정한 거리 비교 원</span>
-              <ul>{circleData.legend.map((entry) => <li key={entry.id}><i aria-hidden="true" style={{ color: entry.color }} />{entry.distance} km</li>)}</ul>
+            {(circleData.legend.length > 0 || energyPoints.length > 0) && <div className="atlas-map__legend" role="group" aria-label="지도 표시 범례">
+              {!!circleData.legend.length && <>
+                <span>직접 지정한 거리 비교 원</span>
+                <ul>{circleData.legend.map((entry) => <li key={entry.id}><i aria-hidden="true" style={{ color: entry.color }} />{entry.distance} km</li>)}</ul>
+              </>}
+              {energyPoints.length > 0 && <p className="atlas-map__energy-note"><i aria-hidden="true" />마커 원 크기: 에너지 상대 규모 (로그 표시)</p>}
             </div>}
           </>
         )}
@@ -302,9 +386,9 @@ export function AtlasMap({ anchor, distances, energyPoints, selectedPointId, sig
         </div>
         <div className="atlas-map__credits">
           <a href="https://www.naturalearthdata.com/about/terms-of-use/">Made with Natural Earth</a>
-          {rasterProvider && !rasterFailed && (rasterProvider.attributionUrl
-            ? <a href={rasterProvider.attributionUrl}>{rasterProvider.attribution}</a>
-            : <span>{rasterProvider.attribution}</span>)}
+          {activeRaster && !rasterFailed && (activeRaster.attributionUrl
+            ? <a href={activeRaster.attributionUrl}>{activeRaster.attribution}</a>
+            : <span>{activeRaster.attribution}</span>)}
         </div>
       </footer>
     </div>

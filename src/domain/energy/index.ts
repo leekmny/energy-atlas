@@ -103,3 +103,18 @@ export function energyLog(canonical: string): number {
   const mantissa = scientific.slice(0, scientific.indexOf('e'));
   return value.e + Math.log10(Number(mantissa));
 }
+
+export const MIN_ENERGY_VISUAL_SCALE = 0.16;
+export const MAX_ENERGY_VISUAL_SCALE = 1;
+
+/**
+ * Maps canonical energy (J) to a normalized relative symbol scale in
+ * [MIN_ENERGY_VISUAL_SCALE, MAX_ENERGY_VISUAL_SCALE] on a log10 curve.
+ * Used strictly for relative screen-space marker sizing, not physical distance.
+ */
+export function energyVisualScale(canonical: string | null): number | null {
+  if (!canonical) return null;
+  const log = energyLog(canonical);
+  const ratio = 1 / (1 + Math.exp(-(log - 16.5) * 0.21));
+  return MIN_ENERGY_VISUAL_SCALE + (MAX_ENERGY_VISUAL_SCALE - MIN_ENERGY_VISUAL_SCALE) * ratio;
+}

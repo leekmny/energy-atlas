@@ -1,5 +1,5 @@
-import { useCallback, useRef, useState, type MouseEvent } from 'react';
-import { BookOpen, Orbit } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { BookOpen, Moon, Orbit, Sun } from 'lucide-react';
 import { parseEnergy } from './domain/energy';
 import {
   initialState, MAX_ENERGY_POINTS, placeEnergyPoint, removeAllPoints, removeSelectedPoint,
@@ -14,6 +14,17 @@ import { StorageControls } from './features/StorageControls';
 import { PointControls } from './features/PointControls';
 import { WorkspaceNav } from './features/WorkspaceNav';
 import { entryId } from './features/entryId';
+import type { AtlasTheme, MapBasemap } from './features/mapProvider';
+
+const THEME_STORAGE_KEY = 'energy-atlas:theme';
+
+function loadInitialTheme(): AtlasTheme {
+  try {
+    return window.localStorage.getItem(THEME_STORAGE_KEY) === 'light' ? 'light' : 'dark';
+  } catch {
+    return 'dark';
+  }
+}
 
 function loadInitial() {
   try {
@@ -36,9 +47,22 @@ function preserveSharedAddress(event: MouseEvent<HTMLAnchorElement>) {
 export function App() {
   const [initial] = useState(loadInitial);
   const [state, setState] = useState(initial.state);
+  const [theme, setTheme] = useState<AtlasTheme>(loadInitialTheme);
+  const [basemap, setBasemap] = useState<MapBasemap>('detailed');
   const [learnTab, setLearnTab] = useState<LearnTab>('units');
   const [sphereDistance, setSphereDistance] = useState('500');
+  const [applyToken, setApplyToken] = useState(0);
   const learnSection = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage errors in private browsing contexts.
+    }
+  }, [theme]);
+
   const update = useCallback((changes: Partial<AtlasState>) => {
     setState((current) => updateAtlasState(current, changes));
   }, []);
@@ -54,6 +78,15 @@ export function App() {
   }, []);
   const selectPoint = useCallback((id: string) => {
     setState(current => selectEnergyPoint(current, id));
+  }, []);
+  const applyEnergyToMap = useCallback(() => {
+    setState(current => current.selectedPointId !== null
+      ? current
+      : placeEnergyPoint(current, entryId(), current.observationAnchor));
+    setApplyToken(token => token + 1);
+  }, []);
+  const toggleTheme = useCallback(() => {
+    setTheme(current => current === 'dark' ? 'light' : 'dark');
   }, []);
   const currentEnergy = parseEnergy(state.rawEnergyInput, state.originalEnergyUnit);
 
@@ -75,14 +108,26 @@ export function App() {
         <div className="header-inner">
           <h1 className="brand"><Orbit aria-hidden="true" strokeWidth={2.15} /><span>Energy <b>Atlas</b></span></h1>
           <WorkspaceNav onNavigate={preserveSharedAddress} />
-          <StorageControls state={state} onRestore={setState} initialMessage={initial.message} />
+          <div className="header-utilities">
+            <button
+              type="button"
+              className="theme-toggle"
+              aria-pressed={theme === 'light'}
+              aria-label={theme === 'light' ? '다크 테마로 전환' : '화이트 테마로 전환'}
+              onClick={toggleTheme}
+            >
+              {theme === 'light' ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}
+              <span>{theme === 'light' ? '다크 테마' : '화이트 테마'}</span>
+            </button>
+            <StorageControls state={state} onRestore={setState} initialMessage={initial.message} />
+          </div>
         </div>
       </header>
       <main id="main-content" className="workspace" tabIndex={-1}>
         <div className="workspace-title">
           <div>
             <h2 id="map-title">에너지 지도</h2>
-            <p>에너지를 입력하고 지도를 눌러 관찰 지점을 추가하세요.</p>
+            <p>에너지를 입력하고 지도를 눌러 여러 지점의 범위 표시를 비교하세요.</p>
           </div>
           <button type="button" className="map-source" aria-controls="learn-panel-sources"
             onClick={() => openLearnTab('sources')}><BookOpen aria-hidden="true" />지도 출처</button>
@@ -93,7 +138,8 @@ export function App() {
               <AtlasMap anchor={state.observationAnchor} distances={state.manualReferenceDistances}
                 energyPoints={state.energyPoints} selectedPointId={state.selectedPointId}
                 significantDigits={state.displayPreferences.significantDigits} showBorders={state.displayPreferences.showBorders}
-                view={state.mapView} onAnchorChange={changeAnchor} onViewChange={changeView}
+                view={state.mapView} theme={theme} basemap={basemap} applyToken={applyToken}
+                onAnchorChange={changeAnchor} onViewChange={changeView} onBasemapChange={setBasemap}
                 onPlacePoint={placePoint} onSelectPoint={selectPoint} />
             </div>
             <PointControls state={state} onSelect={selectPoint}
@@ -103,7 +149,7 @@ export function App() {
               <p className="point-limit" role="status">지점 {MAX_ENERGY_POINTS}개를 모두 사용했습니다. 지점을 지우면 새로 추가할 수 있습니다.</p>}
           </section>
           <div className="instrument-panel" id="energy">
-            <EnergyPanel state={state} evaluation={currentEnergy} onChange={update} />
+            <EnergyPanel state={state} evaluation={currentEnergy} onChange={update} onApplyToMap={applyEnergyToMap} />
             <DistancePanel state={state} onChange={update} onGeometry={openGeometry} onPlacePoint={placePoint} />
           </div>
           <ComparisonPanel state={state} onChange={update} />
